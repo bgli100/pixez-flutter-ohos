@@ -21,6 +21,7 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:image_gallery_saver/image_gallery_saver.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pixez/er/hoster.dart';
 import 'package:pixez/er/pixiv_image_source.dart';
@@ -31,9 +32,9 @@ import 'package:pixez/document_plugin.dart';
 import 'package:pixez_saf/pixez_saf.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/page/picture/illust_store.dart';
+import 'package:pixez/page/picture/ugoira_gif_encoder.dart';
 import 'package:pixez/store/save_store.dart';
 import 'package:pixez/store/user_setting.dart';
-import 'package:pixez_gif/pixez_gif.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'ugoira_store.freezed.dart';
@@ -55,6 +56,8 @@ abstract class UgoiraState with _$UgoiraState {
 
 @riverpod
 class UgoiraStore extends _$UgoiraStore {
+  static const _platform = const MethodChannel('samples.flutter.dev/battery');
+
   @override
   UgoiraState build(int id) {
     return const UgoiraState();
@@ -70,7 +73,7 @@ class UgoiraStore extends _$UgoiraStore {
         final data = fullPathFile.readAsBytesSync();
         String zipFileName = await buildSaveFileName(illusts, 0, ".zip");
         zipFileName = applySingleFolder(illusts, zipFileName);
-        if (Platform.isAndroid) {
+        if (Platform.isAndroid || Platform.isOhos) {
           try {
             String? uriString = await SAFPlugin.createFile(
               zipFileName,
@@ -110,40 +113,24 @@ class UgoiraStore extends _$UgoiraStore {
     try {
       state = state.copyWith(isEncoding: true);
       final gifName = await buildSaveFileName(illusts, 0, ".gif");
-      BotToast.showText(text: "[Encoding] $gifName");
-      final frameDelays = frames.map((frame) => frame.delay).toList();
-      final targetName = applySingleFolder(illusts, gifName);
-      final files = {
-        for (final file in state.drawPool.whereType<File>())
-          file.uri.pathSegments.last: file.path,
-      };
-      final framePaths = [
-        for (final frame in frames)
-          files[frame.file] ??
-              (throw FileSystemException('GIF frame not found', frame.file)),
-      ];
-      final tempDir = await (await getTemporaryDirectory()).createTemp('gif_');
-      final gifFile = File.fromUri(tempDir.uri.resolve('encoded.gif'));
-      final bool? saved;
-      try {
-        await encodeGifFrames(
-          framePaths: framePaths,
-          frameDelays: frameDelays,
-          outputPath: gifFile.path,
-        );
-        saved = Platform.isWindows
-            ? await DocumentPlugin.save(await gifFile.readAsBytes(), targetName)
-            : await DocumentPlugin.saveFromPath(gifFile.path, targetName);
-      } finally {
-        await tempDir.delete(recursive: true);
-      }
-      if (saved != true) {
-        BotToast.showText(text: "encode failed: could not save GIF");
+      // 鸿蒙：分叉自带 NAPI 编码器（OHOS 构建链不支持 pixez_gif 的 native assets）。
+      if (Platform.isOhos) {
+        await _encodeGifOnOhos(illusts, gifName);
         return;
       }
-      BotToast.showText(text: "[GifSaved] $gifName");
-      if (!ref.mounted) return;
-      await _autoBookmarkAfterSave(illusts);
+      BotToast.showText(text: "[Encoding] $gifName");
+      final gifPath = await _platform.invokeMethod('getBatteryLevel', {
+        "path": state.drawPool.first.parent.path, // guarded by isEmpty check above
+        "delay": frames.first.delay,
+        "delay_array": frames.map((e) => e.delay).toList(),
+      });
+      if (gifPath != null) {
+        final targetName = applySingleFolder(illusts, gifName);
+        await DocumentPlugin.saveFromPath(gifPath, targetName);
+        BotToast.showText(text: "[GifSaved] $gifName");
+        if (!ref.mounted) return;
+        await _autoBookmarkAfterSave(illusts);
+      }
     } on PlatformException catch (e) {
       BotToast.showText(text: "encode failed: ${e.message ?? e.toString()}");
     } catch (e) {
@@ -154,6 +141,73 @@ class UgoiraStore extends _$UgoiraStore {
         state = state.copyWith(isEncoding: false);
       }
     }
+  }
+
+  /// 鸿蒙端的 GIF 导出：编码交给原生 `libugoiragif.so`（`pixez/ugoira_gif`
+  /// 通道，与安卓端同一套 GCTGifEncoder），只在开始/结束时各弹一条 toast，
+  /// 编码期间不阻塞界面（与 Android 端一致）。
+  Future<void> _encodeGifOnOhos(Illusts illusts, String gifName) async {
+    final frames = _framePaths();
+    if (frames.isEmpty) {
+      BotToast.showText(text: "not ready");
+      return;
+    }
+    BotToast.showText(text: "[Encoding] $gifName");
+    final tempDir = await getTemporaryDirectory();
+    final outputPath =
+        "${tempDir.path}/ugoira_${id}_"
+        "${DateTime.now().millisecondsSinceEpoch}.gif";
+    File? encoded;
+    try {
+      final gifPath = await encodeUgoiraGifFile(
+        framePaths: frames,
+        delays: state.ugoiraMetadataResponse!.ugoiraMetadata.frames
+            .map((e) => e.delay)
+            .toList(),
+        outputPath: outputPath,
+      );
+      encoded = File(gifPath);
+      final bytes = await encoded.readAsBytes();
+      // 相册插件用 name.split('.') 拆分扩展名与标题，标题里的点会让扩展名解析失败，
+      // 这里只保留扩展名前的那一个点。
+      final result = await ImageGallerySaver.saveImage(
+        bytes,
+        name: _galleryName(gifName),
+      );
+      if (result is Map && result["isSuccess"] == true) {
+        BotToast.showText(text: "[GifSaved] $gifName");
+        await _autoBookmarkAfterSave(illusts);
+      } else {
+        final message = result is Map ? result["message"] : result;
+        BotToast.showText(text: "encode failed: $message");
+      }
+    } catch (e) {
+      LPrinter.d(e);
+      BotToast.showText(
+        text: "encode failed: ${e is PlatformException ? e.message : e}",
+      );
+    } finally {
+      // 相册里已经有一份，缓存文件不再需要
+      try {
+        if (encoded != null && encoded.existsSync()) encoded.deleteSync();
+      } catch (_) {}
+    }
+  }
+
+  String _galleryName(String gifName) {
+    final dot = gifName.lastIndexOf(".");
+    if (dot < 0) return "$gifName.gif";
+    final base = gifName.substring(0, dot).replaceAll(".", "_");
+    return "$base${gifName.substring(dot)}";
+  }
+
+  List<String> _framePaths() {
+    return state.drawPool.whereType<File>().map((e) => e.path).where((path) {
+      final lower = path.toLowerCase();
+      return lower.endsWith(".jpg") ||
+          lower.endsWith(".jpeg") ||
+          lower.endsWith(".png");
+    }).toList()..sort();
   }
 
   Future<void> _autoBookmarkAfterSave(Illusts illusts) async {

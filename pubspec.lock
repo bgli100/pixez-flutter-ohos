@@ -337,10 +337,10 @@ packages:
     dependency: "direct main"
     description:
       name: cupertino_ui
-      sha256: "97e193a476a8aae209594f9378dfffe4912ab9a4fe9616a8caacdcb788a8133f"
+      sha256: "1fa3c6bf0925e96c7235ab4f1a6c701cc07e3c7abe13aa4e3d1219e651586615"
       url: "https://pub.flutter-io.cn"
     source: hosted
-    version: "1.1.8"
+    version: "0.0.1"
   dart_style:
     dependency: transitive
     description:
@@ -1104,10 +1104,10 @@ packages:
     dependency: "direct main"
     description:
       name: material_ui
-      sha256: "78e38fa3f51c5210da9f4880a5ced6104286d03bec9852bc36339f204e80c626"
+      sha256: "47b4acbb50683230000996cedd2a5ea511c2106c818db8ee28155ba0f0e26063"
       url: "https://pub.flutter-io.cn"
     source: hosted
-    version: "1.14.0"
+    version: "0.0.1"
   meta:
     dependency: transitive
     description:
@@ -1410,13 +1410,6 @@ packages:
     dependency: "direct main"
     description:
       path: "plugins/pixez_document"
-      relative: true
-    source: path
-    version: "0.1.0"
-  pixez_gif:
-    dependency: "direct main"
-    description:
-      path: "plugins/pixez_gif"
       relative: true
     source: path
     version: "0.1.0"
@@ -1827,10 +1820,10 @@ packages:
     dependency: "direct main"
     description:
       name: sqflite_common_ffi
-      sha256: "6cab7807a0fc5b254ed294477bed122c726cb006ad80a5f726bc9dda6e4f7d9d"
+      sha256: cd0c7f7de39a08f2d54ef144d9058c46eca8461879aaa648025643455c1e5a20
       url: "https://pub.flutter-io.cn"
     source: hosted
-    version: "2.4.8"
+    version: "2.4.0+3"
   sqflite_darwin:
     dependency: transitive
     description:
