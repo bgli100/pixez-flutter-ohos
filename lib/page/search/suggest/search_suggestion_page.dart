@@ -19,7 +19,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/leader.dart';
+import 'package:pixez/harmony_adapt/hds_mini_bar_scope.dart';
 import 'package:pixez/i18n.dart';
+import 'package:pixez/main.dart';
 import 'package:pixez/page/picture/illust_lighting_page.dart';
 import 'package:pixez/page/saucenao/sauce_store.dart';
 import 'package:pixez/page/search/result_page.dart';
@@ -84,14 +86,17 @@ class _SearchSuggestionPageState extends ConsumerState<SearchSuggestionPage> {
   @override
   Widget build(BuildContext context) {
     final suggestionState = ref.watch(suggestionStoreProvider);
-    return Scaffold(
+    final Widget scaffold = Scaffold(
       appBar: _buildAppBar(context),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () async {
-          await _findImage();
-        },
-        child: Icon(Icons.add_photo_alternate),
-      ),
+      // 鸿蒙 HDS：启用时隐藏 Flutter 选图钮（由原生迷你胶囊替代）
+      floatingActionButton: hdsController.useNativeTabs
+          ? null
+          : FloatingActionButton(
+              onPressed: () async {
+                await _findImage();
+              },
+              child: Icon(Icons.add_photo_alternate),
+            ),
       body: Container(
         child: Column(
           children: [
@@ -225,6 +230,11 @@ class _SearchSuggestionPageState extends ConsumerState<SearchSuggestionPage> {
           ],
         ),
       ),
+    );
+    return HdsMiniBarScope(
+      icon: 'photo',
+      onTap: () => _findImage(),
+      child: scaffold,
     );
   }
 

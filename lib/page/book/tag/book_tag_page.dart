@@ -15,7 +15,9 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:pixez/harmony_adapt/hds_mini_bar_scope.dart';
 import 'package:pixez/i18n.dart';
+import 'package:pixez/main.dart';
 import 'package:pixez/page/search/result_illust_list.dart';
 import 'package:pixez/store/book_tag_store.dart';
 import 'package:pixez/utils/haptic_util.dart';
@@ -38,6 +40,11 @@ class _BookTagPageState extends ConsumerState<BookTagPage>
       vsync: this,
     );
     super.initState();
+  }
+
+  /// 关闭本页（原悬浮按钮逻辑，供 HDS 迷你胶囊复用）
+  void _close() {
+    Navigator.of(context).pop();
   }
 
   @override
@@ -87,7 +94,7 @@ class _BookTagPageState extends ConsumerState<BookTagPage>
     if (bookTagList.isEmpty) {
       // Tags are added from the tag long-press menu on the detail page;
       // without a hint the empty page looks broken.
-      return Scaffold(
+      final Widget emptyScaffold = Scaffold(
         appBar: AppBar(elevation: 0.0),
         body: Center(
           child: Padding(
@@ -98,15 +105,21 @@ class _BookTagPageState extends ConsumerState<BookTagPage>
             ),
           ),
         ),
-        floatingActionButton: FloatingActionButton(
-          onPressed: () {
-            Navigator.of(context).pop();
-          },
-          child: Icon(Icons.close),
-        ),
+        // 鸿蒙 HDS：启用时隐藏 Flutter 关闭钮（由原生迷你胶囊替代）
+        floatingActionButton: hdsController.useNativeTabs
+            ? null
+            : FloatingActionButton(
+                onPressed: _close,
+                child: Icon(Icons.close),
+              ),
+      );
+      return HdsMiniBarScope(
+        icon: 'close',
+        onTap: _close,
+        child: emptyScaffold,
       );
     }
-    return Scaffold(
+    final Widget scaffold = Scaffold(
       appBar: AppBar(
         elevation: 0.0,
         title: TabBar(
@@ -133,12 +146,13 @@ class _BookTagPageState extends ConsumerState<BookTagPage>
         controller: _tabController,
         children: [for (var j in bookTagList) ResultIllustList(word: j)],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.of(context).pop();
-        },
-        child: Icon(Icons.close),
-      ),
+      // 鸿蒙 HDS：启用时隐藏 Flutter 关闭钮（由原生迷你胶囊替代）
+      floatingActionButton: hdsController.useNativeTabs
+          ? null
+          : FloatingActionButton(
+              onPressed: _close,
+              child: Icon(Icons.close),
+            ),
       endDrawer: Drawer(
         child: ListView(
           children: [
@@ -153,6 +167,7 @@ class _BookTagPageState extends ConsumerState<BookTagPage>
         ),
       ),
     );
+    return HdsMiniBarScope(icon: 'close', onTap: _close, child: scaffold);
   }
 
   Widget _buildTagChip(List<String> bookTagList) {

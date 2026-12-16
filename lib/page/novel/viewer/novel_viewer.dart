@@ -652,7 +652,7 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
               buildListTile(
                 _novelState.novelTextResponse!.seriesNavigation?.nextNovel,
               ),
-              if (Platform.isAndroid)
+              if (Platform.isAndroid || Platform.isOhos)
                 ListTile(
                   title: Text(I18n.of(context).export),
                   leading: Icon(Icons.folder_zip),
@@ -719,7 +719,7 @@ class _NovelViewerPageState extends ConsumerState<NovelViewerPage> {
 
   void _export() async {
     if (_novelState.novelTextResponse == null) return;
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || Platform.isOhos) {
       final data = _novelState.novelTextResponse!.text;
       final uri = await SAFPlugin.createFile(
         "${_novelState.novel!.title.trim().toLegal()}.txt",

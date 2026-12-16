@@ -34,6 +34,7 @@ import 'package:pixez/store/account_store.dart';
 import 'package:pixez/store/mute_store.dart';
 import 'package:pixez/store/top_store.dart';
 import 'package:pixez/store/user_setting.dart';
+import 'package:pixez/utils/adaptive_layout.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
 class BookmarkPage extends ConsumerStatefulWidget {
@@ -381,7 +382,7 @@ class _BookMarkNestedPageState extends ConsumerState<BookMarkNestedPage> {
           : ref.watch(userSettingProvider.select((state) => state.hCrossCount));
     }
     return SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
-      crossAxisCount: count,
+      crossAxisCount: adaptCrossCount(context, count),
     );
   }
 

@@ -15,7 +15,9 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixez/er/leader.dart';
+import 'package:pixez/harmony_adapt/hds_mini_bar_scope.dart';
 import 'package:pixez/i18n.dart';
+import 'package:pixez/main.dart';
 import 'package:pixez/page/novel/history/novel_history_store.dart';
 import 'package:pixez/page/novel/viewer/novel_viewer.dart';
 import 'package:pixez/utils/haptic_util.dart';
@@ -34,44 +36,48 @@ class _NovelHistoryState extends ConsumerState<NovelHistory> {
     });
   }
 
+  /// 清空全部小说历史（原悬浮按钮逻辑，供 HDS 迷你胶囊复用）
+  Future<void> _cleanAll() async {
+    HapticUtil.selectionClick();
+    final result = await showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text("${I18n.of(context).delete} ${I18n.of(context).all}?"),
+          actions: <Widget>[
+            TextButton(
+              child: Text(I18n.of(context).cancel),
+              onPressed: () {
+                Navigator.of(context).pop();
+              },
+            ),
+            TextButton(
+              child: Text(I18n.of(context).ok),
+              onPressed: () {
+                Navigator.of(context).pop("OK");
+              },
+            ),
+          ],
+        );
+      },
+    );
+    if (result == "OK") {
+      ref.read(novelHistoryStoreProvider.notifier).deleteAll();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(novelHistoryStoreProvider);
-    return Scaffold(
+    final Widget scaffold = Scaffold(
       appBar: AppBar(title: Text(I18n.of(context).history)),
-      floatingActionButton: FloatingActionButton(
-        child: Icon(Icons.delete_forever),
-        onPressed: () async {
-          HapticUtil.selectionClick();
-          final result = await showDialog(
-            context: context,
-            builder: (context) {
-              return AlertDialog(
-                title: Text(
-                  "${I18n.of(context).delete} ${I18n.of(context).all}?",
-                ),
-                actions: <Widget>[
-                  TextButton(
-                    child: Text(I18n.of(context).cancel),
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                  TextButton(
-                    child: Text(I18n.of(context).ok),
-                    onPressed: () {
-                      Navigator.of(context).pop("OK");
-                    },
-                  ),
-                ],
-              );
-            },
-          );
-          if (result == "OK") {
-            ref.read(novelHistoryStoreProvider.notifier).deleteAll();
-          }
-        },
-      ),
+      // 鸿蒙 HDS：启用时隐藏 Flutter 清空钮（由原生迷你胶囊替代）
+      floatingActionButton: hdsController.useNativeTabs
+          ? null
+          : FloatingActionButton(
+              child: Icon(Icons.delete_forever),
+              onPressed: _cleanAll,
+            ),
       body: state.data.isNotEmpty
           ? ListView.builder(
               itemBuilder: (context, index) {
@@ -97,6 +103,11 @@ class _NovelHistoryState extends ConsumerState<NovelHistory> {
               itemCount: state.data.length,
             )
           : Container(),
+    );
+    return HdsMiniBarScope(
+      icon: 'delete',
+      onTap: _cleanAll,
+      child: scaffold,
     );
   }
 }

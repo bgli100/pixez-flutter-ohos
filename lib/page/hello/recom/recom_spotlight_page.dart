@@ -27,6 +27,7 @@ import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/lighting/lighting_store.dart';
+import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/hello/recom/recom_user_road.dart';
@@ -36,6 +37,7 @@ import 'package:pixez/page/soup/soup_page.dart';
 import 'package:pixez/page/spotlight/spotlight_page.dart';
 import 'package:pixez/store/top_store.dart';
 import 'package:pixez/store/user_setting.dart';
+import 'package:pixez/utils/adaptive_layout.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
 class RecomSpolightPage extends ConsumerStatefulWidget {
@@ -161,6 +163,10 @@ class _RecomSpolightPageState extends ConsumerState<RecomSpolightPage>
             child: _buildSecondRow(context, I18n.of(context).recommend_for_you),
           ),
           _buildWaterfall(context, MediaQuery.of(context).orientation, iStores),
+          // 鸿蒙 HDS：末尾空白，让最后一项能滚动到底栏之上
+          SliverToBoxAdapter(
+            child: SizedBox(height: hdsBottomSpace()),
+          ),
         ],
       ),
     );
@@ -201,7 +207,7 @@ class _RecomSpolightPageState extends ConsumerState<RecomSpolightPage>
     return iStores.isNotEmpty
         ? SliverWaterfallFlow(
             gridDelegate: SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
-              crossAxisCount: count,
+              crossAxisCount: adaptCrossCount(context, count),
             ),
             delegate: SliverChildBuilderDelegate((
               BuildContext context,

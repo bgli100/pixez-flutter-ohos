@@ -127,7 +127,7 @@ class _RankPageState extends ConsumerState<RankPage>
                   tabs: <Widget>[for (var i in titles) Tab(text: i)],
                 ),
                 actions: <Widget>[
-                  if (Platform.isAndroid)
+                  if (Platform.isAndroid || Platform.isOhos)
                     IconButton(
                       icon: Icon(Icons.fullscreen),
                       onPressed: () {

@@ -104,13 +104,15 @@ class _SettingQualityPageState extends ConsumerState<SettingQualityPage>
       body: Container(
         child: ListView(
           children: [
-            if (Platform.isAndroid)
+            if (Platform.isAndroid || Platform.isOhos)
               ListTile(
-                leading: Icon(Icons.android),
+                leading: Icon(
+                  Platform.isAndroid ? Icons.android : Icons.folder,
+                ),
                 trailing: const Icon(Icons.arrow_right),
                 title: Text(I18n.of(context).platform_special_setting),
                 subtitle: Text(
-                  "For Android",
+                  Platform.isAndroid ? "For Android" : "For HarmonyOS NEXT",
                   style: TextStyle(color: Colors.green),
                 ),
                 onTap: () {
@@ -355,7 +357,7 @@ class _SettingQualityPageState extends ConsumerState<SettingQualityPage>
                     .setSwipeChangeArtwork(value);
               },
             ),
-            if (Platform.isAndroid || Platform.isIOS)
+            if (Platform.isAndroid || Platform.isIOS || Platform.isOhos)
               SwitchListTile(
                 value: userSetting.hapticFeedback,
                 title: Text(I18n.of(context).haptic_feedback),
@@ -540,8 +542,12 @@ class _SettingQualityPageState extends ConsumerState<SettingQualityPage>
           InkWell(
             onTap: () {
               try {
-                if (Platform.isAndroid && !Constants.isGooglePlay)
-                  launchUrlString(langsponsor.uri);
+                if ((Platform.isOhos || Platform.isAndroid) &&
+                    !Constants.isGooglePlay)
+                  launchUrlString(
+                    langsponsor.uri,
+                    mode: LaunchMode.externalApplication,
+                  );
               } catch (e) {}
             },
             child: Row(

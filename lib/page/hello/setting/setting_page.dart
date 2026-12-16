@@ -24,6 +24,7 @@ import 'package:pixez/constants.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/er/updater.dart';
 import 'package:pixez/i18n.dart';
+import 'package:pixez/main.dart';
 import 'package:pixez/models/account.dart';
 import 'package:pixez/models/board_info.dart';
 import 'package:pixez/models/glance_illust_persist.dart';
@@ -79,10 +80,21 @@ class _SettingPageState extends ConsumerState<SettingPage> {
     final accountStore = ref.watch(accountStoreProvider);
     final effectiveHasNewVersion = _effectiveHasNewVersion(userSetting);
     return Scaffold(
+      // 鸿蒙 HDS：底部不启用 SafeArea——HDS 悬浮底栏浮于内容之上，内容可滚到底栏之后
+      // （沉浸式），由 hdsBottomSpace 保证最后一项可拖到底栏之上；
+      // 非 HDS 模式（Flutter 底栏，extendBody 使内容延伸到底栏之后）则必须保留
+      // 底部 SafeArea，让内容避开 Flutter 底栏，否则最底部选项会被底栏挡住。
       body: SafeArea(
+        bottom: !hdsController.useNativeTabs,
         child: SingleChildScrollView(
           child: Padding(
-            padding: const EdgeInsets.all(8.0),
+            // 底部追加 HDS 底栏高度空白，保证最后一项（退出按钮）能滚动到底栏之上
+            padding: EdgeInsets.only(
+              left: 8.0,
+              top: 8.0,
+              right: 8.0,
+              bottom: 8.0 + hdsBottomSpace(),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[

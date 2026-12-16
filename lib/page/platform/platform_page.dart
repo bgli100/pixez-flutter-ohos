@@ -14,6 +14,8 @@
  *
  */
 
+import 'dart:io';
+
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -83,17 +85,21 @@ class _PlatformPageState extends ConsumerState<PlatformPage> {
     setState(() {
       version = packageInfo.version;
     });
-    fetchModes();
-    String path = (await DocumentPlugin.getPath())!;
-    if (mounted) {
+    // DocumentPlugin（pixez_document）与 androidInfo 只在 Android 实现，
+    // 鸿蒙上不调用，避免裸调 Pigeon / MissingPluginException。
+    if (Platform.isAndroid) {
+      fetchModes();
+      String path = (await DocumentPlugin.getPath())!;
+      if (mounted) {
+        setState(() {
+          this.path = path;
+        });
+      }
+      var androidInfo = await DeviceInfoPlugin().androidInfo;
       setState(() {
-        this.path = path;
+        _androidInfo = androidInfo;
       });
     }
-    var androidInfo = await DeviceInfoPlugin().androidInfo;
-    setState(() {
-      _androidInfo = androidInfo;
-    });
   }
 
   AndroidDeviceInfo? _androidInfo = null;
@@ -109,7 +115,7 @@ class _PlatformPageState extends ConsumerState<PlatformPage> {
         title: ListTile(
           title: Text("Platform Setting"),
           subtitle: Text(
-            "For Android",
+            Platform.isAndroid ? "For Android" : "For HarmonyOS NEXT",
             style: TextStyle(color: Colors.greenAccent),
           ),
         ),
@@ -117,22 +123,23 @@ class _PlatformPageState extends ConsumerState<PlatformPage> {
       body: Container(
         child: ListView(
           children: <Widget>[
-            ListTile(
-              leading: Icon(Icons.folder),
-              title: Text(
-                '${I18n.of(context).save_path}(${userSetting.saveMode != 0 ? (userSetting.saveMode == 2 ? I18n.of(context).old_way : 'SAF') : "Media"})',
+            if (Platform.isAndroid)
+              ListTile(
+                leading: Icon(Icons.folder),
+                title: Text(
+                  '${I18n.of(context).save_path}(${userSetting.saveMode != 0 ? (userSetting.saveMode == 2 ? I18n.of(context).old_way : 'SAF') : "Media"})',
+                ),
+                subtitle: Text(path),
+                onTap: () async {
+                  await showPathDialog(context);
+                  final path = await DocumentPlugin.getPath();
+                  if (mounted) {
+                    setState(() {
+                      this.path = path!;
+                    });
+                  }
+                },
               ),
-              subtitle: Text(path),
-              onTap: () async {
-                await showPathDialog(context);
-                final path = await DocumentPlugin.getPath();
-                if (mounted) {
-                  setState(() {
-                    this.path = path!;
-                  });
-                }
-              },
-            ),
             ListTile(
               leading: Icon(Icons.format_align_left),
               title: Text(I18n.of(context).save_format),
@@ -155,39 +162,44 @@ class _PlatformPageState extends ConsumerState<PlatformPage> {
                 }
                 // if (result != null) userSetting.setPath(result);
               },
-              trailing: InkWell(
-                onTap: () {
-                  Leader.push(context, SaveEvalPage());
+              // 鸿蒙没有 pixez_js_eval 实现，隐藏脚本入口
+              trailing: Platform.isOhos
+                  ? null
+                  : InkWell(
+                      onTap: () {
+                        Leader.push(context, SaveEvalPage());
+                      },
+                      child: Container(
+                        margin: EdgeInsets.all(8),
+                        child: userSetting.fileNameEval == 1
+                            ? Text(
+                                "Script",
+                                style: TextStyle(
+                                  color: Theme.of(context).primaryColor,
+                                ),
+                              )
+                            : Text("Script"),
+                      ),
+                    ),
+            ),
+            if (Platform.isAndroid)
+              SwitchListTile(
+                secondary: Icon(Icons.folder_shared),
+                onChanged: (bool value) async {
+                  HapticUtil.light();
+                  if (value) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text("可能会造成保存等待时间过长")),
+                    );
+                  }
+                  await ref
+                      .read(userSettingProvider.notifier)
+                      .setSingleFolder(value);
                 },
-                child: Container(
-                  margin: EdgeInsets.all(8),
-                  child: userSetting.fileNameEval == 1
-                      ? Text(
-                          "Script",
-                          style: TextStyle(
-                            color: Theme.of(context).primaryColor,
-                          ),
-                        )
-                      : Text("Script"),
-                ),
+                title: Text(I18n.of(context).separate_folder),
+                subtitle: Text(I18n.of(context).separate_folder_message),
+                value: userSetting.singleFolder,
               ),
-            ),
-            SwitchListTile(
-              secondary: Icon(Icons.folder_shared),
-              onChanged: (bool value) async {
-                HapticUtil.light();
-                if (value) {
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(SnackBar(content: Text("可能会造成保存等待时间过长")));
-                }
-                await ref
-                    .read(userSettingProvider.notifier)
-                    .setSingleFolder(value);
-              },
-              title: Text(I18n.of(context).separate_folder),
-              subtitle: Text(I18n.of(context).separate_folder_message),
-              value: userSetting.singleFolder,
-            ),
             SwitchListTile(
               secondary: Icon(Icons.folder_open),
               onChanged: (bool value) async {
@@ -196,82 +208,87 @@ class _PlatformPageState extends ConsumerState<PlatformPage> {
                     .read(userSettingProvider.notifier)
                     .setOverSanityLevelFolder(value);
               },
-              title: Text("Sanity Single Folder"),
+              title: Platform.isAndroid
+                  ? Text("Sanity Single Folder")
+                  : Text("Sanity to Downloads"),
               value: userSetting.overSanityLevelFolder,
             ),
-            ListTile(
-              leading: Icon(Icons.mobile_screen_share),
-              onTap: () {
-                showModalBottomSheet(
-                  context: context,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(8.0),
-                    ),
-                  ),
-                  builder: (_) {
-                    return SafeArea(
-                      child: Container(
-                        child: modes.isNotEmpty
-                            ? ListView.builder(
-                                shrinkWrap: true,
-                                itemCount: modes.length + 1,
-                                itemBuilder: (context, index) {
-                                  if (index == 0)
-                                    return ListTile(
-                                      title: Text(
-                                        I18n.of(context).display_mode_message,
-                                      ),
-                                      subtitle: Text(
-                                        I18n.of(context).display_mode_warning,
-                                      ),
-                                      onTap: () async {},
-                                    );
-                                  return ListTile(
-                                    title: Text(modes[index - 1].toString()),
-                                    onTap: () async {
-                                      await FlutterDisplayMode.setPreferredMode(
-                                        modes[index - 1],
-                                      );
-                                      ref
-                                          .read(userSettingProvider.notifier)
-                                          .setDisplayMode(index - 1);
-                                      setState(() {
-                                        selected = modes[index - 1];
-                                      });
-                                      Navigator.of(context).pop();
-                                    },
-                                  );
-                                },
-                              )
-                            : Container(),
-                      ),
-                    );
-                  },
-                );
-              },
-              title: Text(I18n.of(context).display_mode),
-              subtitle: Text('${selected ?? ''}'),
-            ),
-            SwitchListTile(
-              secondary: Icon(Icons.photo_album),
-              onChanged: (bool value) async {
-                await ref
-                    .read(userSettingProvider.notifier)
-                    .setImagePickerType(value ? 1 : 0);
-              },
-              title: InkWell(
-                child: Text(I18n.of(context).photo_picker),
+            if (Platform.isAndroid)
+              ListTile(
+                leading: Icon(Icons.mobile_screen_share),
                 onTap: () {
-                  launchUrlString(
-                    "https://developer.android.com/training/data-storage/shared/photopicker",
+                  showModalBottomSheet(
+                    context: context,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(8.0),
+                      ),
+                    ),
+                    builder: (_) {
+                      return SafeArea(
+                        child: Container(
+                          child: modes.isNotEmpty
+                              ? ListView.builder(
+                                  shrinkWrap: true,
+                                  itemCount: modes.length + 1,
+                                  itemBuilder: (context, index) {
+                                    if (index == 0)
+                                      return ListTile(
+                                        title: Text(
+                                          I18n.of(context).display_mode_message,
+                                        ),
+                                        subtitle: Text(
+                                          I18n.of(context).display_mode_warning,
+                                        ),
+                                        onTap: () async {},
+                                      );
+                                    return ListTile(
+                                      title: Text(modes[index - 1].toString()),
+                                      onTap: () async {
+                                        await FlutterDisplayMode.setPreferredMode(
+                                          modes[index - 1],
+                                        );
+                                        ref
+                                            .read(userSettingProvider.notifier)
+                                            .setDisplayMode(index - 1);
+                                        setState(() {
+                                          selected = modes[index - 1];
+                                        });
+                                        Navigator.of(context).pop();
+                                      },
+                                    );
+                                  },
+                                )
+                              : Container(),
+                        ),
+                      );
+                    },
                   );
                 },
+                title: Text(I18n.of(context).display_mode),
+                subtitle: Text('${selected ?? ''}'),
               ),
-              subtitle: Text(I18n.of(context).photo_picker_subtitle),
-              value: userSetting.imagePickerType == 1,
-            ),
-            if ((_androidInfo?.version.sdkInt ?? 0) > 30) ...[
+            if (Platform.isAndroid)
+              SwitchListTile(
+                secondary: Icon(Icons.photo_album),
+                onChanged: (bool value) async {
+                  await ref
+                      .read(userSettingProvider.notifier)
+                      .setImagePickerType(value ? 1 : 0);
+                },
+                title: InkWell(
+                  child: Text(I18n.of(context).photo_picker),
+                  onTap: () {
+                    launchUrlString(
+                      "https://developer.android.com/training/data-storage/shared/photopicker",
+                    );
+                  },
+                ),
+                subtitle: Text(I18n.of(context).photo_picker_subtitle),
+                value: userSetting.imagePickerType == 1,
+              ),
+            if (Platform.isAndroid &&
+                (_androidInfo?.version.sdkInt ?? 0) > 30) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Text(
@@ -293,6 +310,50 @@ class _PlatformPageState extends ConsumerState<PlatformPage> {
                   borderRadius: BorderRadius.circular(14),
                   child: Image.asset("assets/images/open_by_default_hint.png"),
                 ),
+              ),
+              Container(height: 20),
+            ],
+            if (Platform.isOhos) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  "For HarmonyOS NEXT",
+                  style: TextStyle(color: Colors.green),
+                ),
+              ),
+              SwitchListTile(
+                secondary: Icon(Icons.water_drop_outlined),
+                onChanged: (bool value) async {
+                  await ref
+                      .read(userSettingProvider.notifier)
+                      .setEnableHdsBar(value);
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        "鸿蒙沉浸光感导航栏已${value ? '开启' : '关闭'}，重启应用后生效",
+                      ),
+                    ),
+                  );
+                },
+                title: Text("鸿蒙沉浸光感导航栏"),
+                subtitle: Text(
+                  "使用鸿蒙原生悬浮页签栏与沉浸光感\n需鸿蒙 6.1.0 及以上（API 23+），修改后重启应用生效",
+                ),
+                value: userSetting.enableHdsBar,
+              ),
+              SwitchListTile(
+                secondary: Icon(Icons.font_download_outlined),
+                onChanged: (bool value) async {
+                  await ref
+                      .read(userSettingProvider.notifier)
+                      .setUseBundledFont(value);
+                },
+                title: Text("内置 HarmonyOS Sans 字体"),
+                subtitle: Text(
+                  "使用内置HarmonyOS Sans字体，与系统默认字体相同\n关闭后用系统字体，可能卡顿，未修改系统字体不建议关闭",
+                ),
+                value: userSetting.useBundledFont,
               ),
               Container(height: 20),
             ],

@@ -16,7 +16,9 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:pixez/harmony_adapt/hds_mini_bar_scope.dart';
 import 'package:pixez/i18n.dart';
+import 'package:pixez/main.dart';
 import 'package:pixez/page/picture/illust_lighting_page.dart';
 import 'package:pixez/page/saucenao/sauce_store.dart';
 
@@ -60,14 +62,19 @@ class _SauceNaoPageState extends ConsumerState<SauceNaoPage> {
         );
       }
     });
-    return Scaffold(
-      floatingActionButton: FloatingActionButton(
-        child: Icon(Icons.add_photo_alternate),
-        backgroundColor: Theme.of(context).colorScheme.secondary,
-        onPressed: () {
-          ref.read(sauceStoreProvider.notifier).findImage(context: context);
-        },
-      ),
+    final Widget scaffold = Scaffold(
+      // 鸿蒙 HDS：启用时隐藏 Flutter 选图钮（由原生迷你胶囊替代）
+      floatingActionButton: hdsController.useNativeTabs
+          ? null
+          : FloatingActionButton(
+              child: Icon(Icons.add_photo_alternate),
+              backgroundColor: Theme.of(context).colorScheme.secondary,
+              onPressed: () {
+                ref
+                    .read(sauceStoreProvider.notifier)
+                    .findImage(context: context);
+              },
+            ),
       appBar: AppBar(title: Icon(Icons.dashboard)),
       body: Container(
         child: ListView(
@@ -124,6 +131,12 @@ class _SauceNaoPageState extends ConsumerState<SauceNaoPage> {
           ],
         ),
       ),
+    );
+    return HdsMiniBarScope(
+      icon: 'photo',
+      onTap: () =>
+          ref.read(sauceStoreProvider.notifier).findImage(context: context),
+      child: scaffold,
     );
   }
 }

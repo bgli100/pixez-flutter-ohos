@@ -16,6 +16,7 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:pixez/main.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/page/about/languages.dart';
 import 'package:pixez/store/user_setting.dart';
@@ -28,6 +29,24 @@ class InitPage extends ConsumerStatefulWidget {
 class _InitPageState extends ConsumerState<InitPage> {
   final languageList = Languages.map((e) => e.language).toList();
   var currentIndex = 0;
+
+  @override
+  void initState() {
+    // HDS useNativeTabs 异步就绪后，语言列表末尾追加底栏避让高度
+    // （hdsBottomSpace），保证最后一项能滚到悬浮 HDS 底栏之上。
+    hdsController.addListener(_onHdsChanged);
+    super.initState();
+  }
+
+  void _onHdsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    hdsController.removeListener(_onHdsChanged);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +80,8 @@ class _InitPageState extends ConsumerState<InitPage> {
                 child: Container(
                   width: MediaQuery.of(context).size.width / 2,
                   child: ListView.builder(
+                    // 鸿蒙 HDS：末尾预留底栏高度，让最后一项能滚到悬浮底栏之上
+                    padding: EdgeInsets.only(bottom: hdsBottomSpace()),
                     itemBuilder: (context, index) {
                       final title = languageList[index];
                       return AnimatedOpacity(

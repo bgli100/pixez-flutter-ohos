@@ -20,6 +20,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:bot_toast/bot_toast.dart';
+import 'package:image_gallery_saver/image_gallery_saver.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pixez/document_plugin.dart';
@@ -261,7 +262,7 @@ class SaveStore {
   }
 
   Future<String> findLocalPath() async {
-    final directory = Platform.isAndroid
+    final directory = (Platform.isAndroid || Platform.isOhos)
         ? (await getTemporaryDirectory()).path
         : (await getApplicationDocumentsDirectory()).path + '/pixez';
     return directory;
@@ -355,6 +356,15 @@ class SaveStore {
         print(e);
       }
       return;
+    } else if (Platform.isOhos) {
+      if (userSetting.overSanityLevelFolder && sanityLevel > 2)
+        await ImageGallerySaver.saveImageToDownload(
+          uint8list,
+          'sanity/',
+          fileName,
+        );
+      else
+        await ImageGallerySaver.saveImage(uint8list, name: fileName);
     } else {
       DocumentPlugin.save(uint8list, fileName);
     }

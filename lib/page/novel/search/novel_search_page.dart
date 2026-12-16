@@ -21,6 +21,7 @@ import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/i18n.dart';
+import 'package:pixez/main.dart';
 import 'package:pixez/models/tags.dart';
 import 'package:pixez/models/trend_tags.dart';
 import 'package:pixez/network/api_client.dart';
@@ -277,6 +278,10 @@ class _NovelSearchPageState extends ConsumerState<NovelSearchPage> {
                 ),
               ),
             ),
+          // 鸿蒙 HDS：末尾空白，让最后一项能滚动到底栏之上
+          SliverToBoxAdapter(
+            child: SizedBox(height: hdsBottomSpace()),
+          ),
         ],
       ),
     );

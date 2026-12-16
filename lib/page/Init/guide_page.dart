@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/er/prefer.dart';
+import 'package:pixez/harmony_adapt/harmony_channel.dart';
+import 'package:pixez/main.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/Init/init_page.dart';
 import 'package:pixez/page/about/languages.dart';
@@ -23,8 +25,31 @@ class _GuidePageState extends ConsumerState<GuidePage> {
 
   @override
   void initState() {
+    // 引导页自带 BACK/NEXT 导航（无底栏布局），首次启动选语言时隐藏原生
+    // HDS 底栏，避免其悬浮遮挡语言列表最后一项。
+    // 锁定隐藏（引用计数）：引导页存活期间 Dart 层把任何来源的
+    // setShellBarsHidden(false) 强制转成 true，原生底栏绝不显示。
+    HarmonyChannel.setShellBarsLockHidden(true);
+    shellBarsObserver.setForceHidden(true);
+    // useNativeTabs 异步就绪（hdsController.init 完成）后补一次显隐同步
+    hdsController.addListener(_onHdsChanged);
     _pageList = [InitPage(), NetworkPage()];
     super.initState();
+  }
+
+  /// useNativeTabs 就绪后再次确保引导页隐藏底栏。
+  void _onHdsChanged() {
+    if (!mounted || !hdsController.useNativeTabs) return;
+    shellBarsObserver.setForceHidden(true);
+  }
+
+  @override
+  void dispose() {
+    // 离开引导页后解锁并恢复原生 HDS 底栏
+    hdsController.removeListener(_onHdsChanged);
+    HarmonyChannel.setShellBarsLockHidden(false);
+    shellBarsObserver.setForceHidden(false);
+    super.dispose();
   }
 
   @override

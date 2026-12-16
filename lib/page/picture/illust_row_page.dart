@@ -28,12 +28,15 @@ import 'package:pixez/component/star_icon.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/er/lprinter.dart';
 import 'package:pixez/exts.dart';
+import 'package:pixez/harmony_adapt/hds_mini_bar_scope.dart';
 import 'package:pixez/i18n.dart';
+import 'package:pixez/main.dart';
 import 'package:pixez/models/ban_illust_id.dart';
 import 'package:pixez/models/ban_tag.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/page/picture/illust_about_store.dart';
 import 'package:pixez/page/picture/illust_detail_content.dart';
+import 'package:pixez/page/picture/illust_favorite_action.dart';
 import 'package:pixez/page/picture/illust_store.dart';
 import 'package:pixez/page/picture/picture_list_page.dart';
 import 'package:pixez/page/picture/tag_for_illust_page.dart';
@@ -55,12 +58,18 @@ class IllustRowPage extends ConsumerStatefulWidget {
   final Illusts? illusts;
   final GestureDragEndCallback? onHorizontalDragEnd;
 
+  /// 是否由本页自己注册鸿蒙 HDS 迷你胶囊（收藏钮）。
+  /// PictureListPage 内的插画由列表页统一持有胶囊，传 false；
+  /// 独立打开的详情页传 true（见 [IllustLightingPage.ownsMiniBar]）。
+  final bool ownsMiniBar;
+
   const IllustRowPage({
     Key? key,
     required this.id,
     this.heroString,
     this.illusts,
     this.onHorizontalDragEnd,
+    this.ownsMiniBar = true,
   }) : super(key: key);
 
   @override
@@ -193,61 +202,41 @@ class _IllustRowPageState extends ConsumerState<IllustRowPage>
     );
     final aboutState = ref.watch(illustAboutStoreProvider(widget.id));
     final mute = ref.watch(muteStoreProvider);
-    return Scaffold(
+    final body = Scaffold(
       extendBody: true,
       extendBodyBehindAppBar: true,
-      floatingActionButton: GestureDetector(
-        onLongPress: () {
-          _showBookMarkTag();
-        },
-        onHorizontalDragEnd: (details) {
-          if (widget.onHorizontalDragEnd != null) {
-            widget.onHorizontalDragEnd!(details);
-          }
-        },
-        child: Visibility(
-          visible: illustState.errorMessage == null,
-          child: FloatingActionButton(
-            heroTag: widget.id,
-            backgroundColor: Colors.white,
-            onPressed: () async {
-              final setting = ref.read(userSettingProvider);
-              final provider = illustStoreProvider(widget.id, widget.illusts);
-              final store = ref.read(provider.notifier);
-              final state = ref.read(provider);
-              if (setting.saveAfterStar && (state.state == 0)) {
-                ref.read(saveStoreProvider).saveImage(state.illusts!);
-              }
-              final List<String>? tags;
-              if (setting.autoTagWhenStar) {
-                final filters = [RegExp(r"\d+users入り")];
-                tags = state.illusts!.tags
-                    .map((tag) => tag.name)
-                    .where(
-                      (tag) => !filters.any((regex) => regex.hasMatch(tag)),
-                    )
-                    .toList();
-              } else {
-                tags = null;
-              }
-              bool success = await store.star(
-                restrict: setting.defaultPrivateLike ? "private" : "public",
-                tags: tags,
-              );
-              if (success && setting.followAfterStar) {
-                bool followSuccess = await store.followAfterStar();
-                if (followSuccess) {
-                  BotToast.showText(
-                    text:
-                        "${state.illusts!.user.name} ${I18n.of(context).followed}",
-                  );
-                }
-              }
-            },
-            child: StarIcon(state: illustState.state),
-          ),
-        ),
-      ),
+      // 鸿蒙 HDS：迷你收藏栏激活时隐藏 Flutter 收藏钮（新旧不共存）
+      floatingActionButton: hdsController.useNativeTabs
+          ? null
+          : Padding(
+              padding: EdgeInsets.only(bottom: hdsBottomSpace()),
+              child: GestureDetector(
+                onLongPress: () {
+                  _showBookMarkTag();
+                },
+                onHorizontalDragEnd: (details) {
+                  if (widget.onHorizontalDragEnd != null) {
+                    widget.onHorizontalDragEnd!(details);
+                  }
+                },
+                child: Visibility(
+                  visible: illustState.errorMessage == null,
+                  child: FloatingActionButton(
+                    heroTag: widget.id,
+                    backgroundColor: Colors.white,
+                    onPressed: () async {
+                      await toggleIllustFavorite(
+                        context,
+                        ref,
+                        widget.id,
+                        illusts: widget.illusts,
+                      );
+                    },
+                    child: StarIcon(state: illustState.state),
+                  ),
+                ),
+              ),
+            ),
       body: () {
         if (!tempView)
           for (var i in mute.banillusts) {
@@ -298,6 +287,25 @@ class _IllustRowPageState extends ConsumerState<IllustRowPage>
           ),
         );
       }(),
+    );
+    // 独立详情页：自己注册鸿蒙 HDS 迷你胶囊（收藏钮）。
+    // PictureListPage 内的插画由列表页持有胶囊，这里不重复注册。
+    if (!widget.ownsMiniBar) return body;
+    return HdsMiniBarScope(
+      icon: 'favorite',
+      active: illustState.state != 0,
+      onTap: _onMiniBarTap,
+      child: body,
+    );
+  }
+
+  /// 胶囊点击：与收藏 FAB 同逻辑（toggleIllustFavorite 内置未加载时先拉取）
+  Future<void> _onMiniBarTap() async {
+    await toggleIllustFavorite(
+      context,
+      ref,
+      widget.id,
+      illusts: widget.illusts,
     );
   }
 

@@ -25,9 +25,11 @@ import 'package:pixez/constants.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/lighting/lighting_store.dart';
+import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/store/mute_store.dart';
 import 'package:pixez/store/user_setting.dart';
+import 'package:pixez/utils/adaptive_layout.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
 class WaterFallLoading extends StatefulWidget {
@@ -272,6 +274,10 @@ class _LightingListState extends ConsumerState<LightingList> {
                 }, childCount: illusts.length),
               ),
               const FooterLocator.sliver(),
+              // 鸿蒙 HDS：末尾空白，让最后一项能滚动到底栏之上
+              SliverToBoxAdapter(
+                child: SizedBox(height: hdsBottomSpace()),
+              ),
             ],
           );
         }),
@@ -292,7 +298,7 @@ class _LightingListState extends ConsumerState<LightingList> {
           : userSetting.hCrossCount;
     }
     return SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
-      crossAxisCount: count,
+      crossAxisCount: adaptCrossCount(context, count),
     );
   }
 

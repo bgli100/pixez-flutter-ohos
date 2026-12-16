@@ -24,6 +24,7 @@ import 'package:pixez/component/spotlight_card.dart';
 import 'package:pixez/i18n.dart';
 import 'package:pixez/page/hello/recom/spotlight_store.dart';
 import 'package:pixez/store/user_setting.dart';
+import 'package:pixez/utils/adaptive_layout.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
 class SpotLightPage extends ConsumerStatefulWidget {
@@ -104,7 +105,7 @@ class _SpotLightPageState extends ConsumerState<SpotLightPage> {
           : userSetting.hCrossCount;
     }
     return SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
-      crossAxisCount: count,
+      crossAxisCount: adaptCrossCount(context, count),
     );
   }
 

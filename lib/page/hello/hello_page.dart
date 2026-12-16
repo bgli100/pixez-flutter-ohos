@@ -38,6 +38,7 @@ import 'package:pixez/store/fullscreen_store.dart';
 import 'package:pixez/store/save_store.dart';
 import 'package:pixez/store/top_store.dart';
 import 'package:pixez/store/user_setting.dart';
+import 'package:pixez/utils/adaptive_layout.dart';
 import 'package:pixez/utils/haptic_util.dart';
 
 class HelloPage extends ConsumerStatefulWidget {
@@ -136,7 +137,10 @@ class _HelloPageState extends ConsumerState<HelloPage> {
     final fullscreen = ref.watch(fullScreenStoreProvider);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth > constraints.maxHeight;
+        final wide = isWideNavigationLayout(
+          constraints.maxWidth,
+          constraints.maxHeight,
+        );
         return Scaffold(
           body: Row(
             children: <Widget>[

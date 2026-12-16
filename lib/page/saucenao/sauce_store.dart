@@ -61,7 +61,7 @@ class SauceStore extends _$SauceStore {
     String? path,
     bool retry = false,
   }) async {
-    if (Platform.isAndroid && context != null) {
+    if ((Platform.isAndroid || Platform.isOhos) && context != null) {
       final skipAlert = Prefer.getBool("photo_picker_type_selected") ?? false;
       if (!skipAlert) {
         await showDialog(

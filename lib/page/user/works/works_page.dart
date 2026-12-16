@@ -29,6 +29,7 @@ import 'package:pixez/lighting/lighting_store.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/store/mute_store.dart';
 import 'package:pixez/store/user_setting.dart';
+import 'package:pixez/utils/adaptive_layout.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
 class WorksPage extends ConsumerStatefulWidget {
@@ -209,7 +210,7 @@ class _WorksPageState extends ConsumerState<WorksPage> {
           : ref.watch(userSettingProvider.select((state) => state.hCrossCount));
     }
     return SliverWaterfallFlowDelegateWithFixedCrossAxisCount(
-      crossAxisCount: count,
+      crossAxisCount: adaptCrossCount(context, count),
     );
   }
 

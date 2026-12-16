@@ -19,6 +19,7 @@ import 'dart:io';
 import 'package:bot_toast/bot_toast.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
+import 'package:image_gallery_saver/image_gallery_saver.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -764,7 +765,10 @@ class _UsersPageState extends ConsumerState<UsersPage>
         authHeaders: {'referer': 'https://app-api.pixiv.net/'},
       );
       final bytes = await result.file.readAsBytes();
-      await DocumentPlugin.save(bytes, "${widget.id}_bg.jpg");
+      if (Platform.isOhos)
+        await ImageGallerySaver.saveImage(bytes, name: "${widget.id}_bg.jpg");
+      else
+        await DocumentPlugin.save(bytes, "${widget.id}_bg.jpg");
       BotToast.showText(text: I18n.of(context).saved);
     } catch (e) {
       print(e);

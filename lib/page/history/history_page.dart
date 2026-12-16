@@ -17,7 +17,9 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pixez/harmony_adapt/hds_mini_bar_scope.dart';
 import 'package:pixez/i18n.dart';
+import 'package:pixez/main.dart';
 import 'package:pixez/models/browsing_history.dart';
 import 'package:pixez/page/history/history_store.dart';
 import 'package:pixez/page/history/history_timeline.dart';
@@ -33,7 +35,7 @@ class HistoryPage extends HookConsumerWidget {
     final controller = useTextEditingController();
     final word = useValueListenable(controller).text.trim();
     final imageMode = ref.watch(historyImageModeProvider);
-    return Scaffold(
+    final Widget scaffold = Scaffold(
       appBar: AppBar(
         title: TextField(
           controller: controller,
@@ -51,12 +53,15 @@ class HistoryPage extends HookConsumerWidget {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        child: Icon(Icons.delete),
-        onPressed: () {
-          _confirmDelete(context, ref);
-        },
-      ),
+      // 鸿蒙 HDS：启用时隐藏 Flutter 清空钮（由原生迷你胶囊替代）
+      floatingActionButton: hdsController.useNativeTabs
+          ? null
+          : FloatingActionButton(
+              child: Icon(Icons.delete),
+              onPressed: () {
+                _confirmDelete(context, ref);
+              },
+            ),
       body: HistoryTimeline(
         word: word,
         imageMode: imageMode,
@@ -78,6 +83,11 @@ class HistoryPage extends HookConsumerWidget {
           child: child,
         ),
       ),
+    );
+    return HdsMiniBarScope(
+      icon: 'delete',
+      onTap: () => _confirmDelete(context, ref),
+      child: scaffold,
     );
   }
 

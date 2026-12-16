@@ -15,7 +15,6 @@
  */
 import 'package:flutter/material.dart';
 import 'package:pixez/harmony_adapt/harmony_channel.dart';
-import 'package:pixez/harmony_adapt/hds_controller.dart';
 import 'package:pixez/main.dart';
 
 /// 鸿蒙 HDS 迷你胶囊作用域：包裹任意页面，自动把该页面注册为原生胶囊的所有者。
@@ -54,6 +53,7 @@ class HdsMiniBarScope extends StatefulWidget {
 
 class _HdsMiniBarScopeState extends State<HdsMiniBarScope> with RouteAware {
   bool _registered = false;
+  bool _routeSubscribed = false;
 
   @override
   void initState() {
@@ -64,7 +64,20 @@ class _HdsMiniBarScopeState extends State<HdsMiniBarScope> with RouteAware {
       // useNativeTabs 异步就绪后补注册
       hdsController.addListener(_onHdsChanged);
     }
-    routeObserver.subscribe(this, ModalRoute.of(context)!);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 订阅路由可见性（在 didChangeDependencies 里取 ModalRoute，避免 initState
+    // 阶段访问 InheritedWidget 的断言）。
+    if (!_routeSubscribed) {
+      final route = ModalRoute.of(context);
+      if (route != null) {
+        _routeSubscribed = true;
+        routeObserver.subscribe(this, route);
+      }
+    }
   }
 
   void _onHdsChanged() {
@@ -117,13 +130,9 @@ class _HdsMiniBarScopeState extends State<HdsMiniBarScope> with RouteAware {
   @override
   void didPop() => _unregister();
 
-  /// 本页被移除（pushAndRemoveUntil 等）时同样立即注销
-  @override
-  void didRemove() => _unregister();
-
   @override
   void dispose() {
-    routeObserver.unsubscribe(this);
+    if (_routeSubscribed) routeObserver.unsubscribe(this);
     hdsController.removeListener(_onHdsChanged);
     _unregister();
     super.dispose();
