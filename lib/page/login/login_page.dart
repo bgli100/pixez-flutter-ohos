@@ -18,43 +18,35 @@ import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pixez/custom_tab_plugin.dart';
+import 'package:pixez_custom_tab/pixez_custom_tab.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/er/leader.dart';
-import 'package:pixez/harmony_adapt/harmony_channel.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/network/oauth_client.dart';
 import 'package:pixez/page/about/about_page.dart';
 import 'package:pixez/page/hello/setting/setting_quality_page.dart';
 import 'package:pixez/page/login/token_page.dart';
 import 'package:pixez/page/webview/webview_page.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/weiss_plugin.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
-class LoginPage extends StatefulWidget {
+class LoginPage extends ConsumerStatefulWidget {
   @override
   _LoginPageState createState() => _LoginPageState();
 }
 
-class _LoginPageState extends State<LoginPage> {
+class _LoginPageState extends ConsumerState<LoginPage> {
   TextEditingController userNameController = TextEditingController();
   TextEditingController passWordController = TextEditingController();
 
   @override
   void initState() {
-    // 登录页自带 BottomAppBar，隐藏原生 HDS 底栏，避免新旧导航栏同时出现。
-    // 锁定隐藏（引用计数）：登录页常作为 AndroidHelloPage 的 body 与引导页
-    // 同时存在，dispose 解锁不会误释放其他页面的锁。
-    HarmonyChannel.setShellBarsLockHidden(true);
-    shellBarsObserver.setForceHidden(true);
     super.initState();
   }
 
   @override
   void dispose() {
-    // 离开登录页后解锁并恢复原生 HDS 底栏
-    HarmonyChannel.setShellBarsLockHidden(false);
-    shellBarsObserver.setForceHidden(false);
     userNameController.dispose();
     passWordController.dispose();
     super.dispose();
@@ -78,9 +70,8 @@ class _LoginPageState extends State<LoginPage> {
             IconButton(
               icon: Icon(Icons.message),
               onPressed: () {
-                Navigator.of(
-                  context,
-                ).push(MaterialPageRoute(builder: (context) => AboutPage()));
+                Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (context) => AboutPage()));
               },
             ),
           ],
@@ -155,10 +146,7 @@ class _LoginPageState extends State<LoginPage> {
                             final url =
                                 'https://www.pixiv.net/terms/?page=term';
                             try {
-                              await launchUrlString(
-                                url,
-                                mode: LaunchMode.externalApplication,
-                              );
+                              await launchUrlString(url);
                             } catch (e) {}
                           },
                         ),
@@ -177,7 +165,7 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   _launch(url) async {
-    if (Platform.isIOS || Platform.isOhos) {
+    if (Platform.isIOS) {
       final result = await Leader.push(context, WebViewPage(url: url));
       if (result == "OK") {
         Leader.pushUntilHome(context);
@@ -192,12 +180,13 @@ class _LoginPageState extends State<LoginPage> {
       }
       return;
     }
-    if (userSetting.oauthNetworkMode.usesCompatibleConnection) {
-      if (!Platform.isOhos) {
-        // await WeissServer.listener();
-        await WeissPlugin.start();
-        await WeissPlugin.proxy();
-      }
+    if (ref
+        .read(userSettingProvider)
+        .oauthNetworkMode
+        .usesCompatibleConnection) {
+      // await WeissServer.listener();
+      await WeissPlugin.start();
+      await WeissPlugin.proxy();
       Leader.push(context, WebViewPage(url: url));
     } else {
       try {

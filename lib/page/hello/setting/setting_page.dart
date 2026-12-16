@@ -17,14 +17,13 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/new_version_chip.dart';
 import 'package:pixez/component/painter_avatar.dart';
 import 'package:pixez/constants.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/er/updater.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/account.dart';
 import 'package:pixez/models/board_info.dart';
 import 'package:pixez/models/glance_illust_persist.dart';
@@ -43,15 +42,17 @@ import 'package:pixez/page/novel/novel_rail.dart';
 import 'package:pixez/page/shield/shield_page.dart';
 import 'package:pixez/page/task/job_page.dart';
 import 'package:pixez/page/theme/theme_page.dart';
+import 'package:pixez/store/account_store.dart';
+import 'package:pixez/store/user_setting.dart';
 
-class SettingPage extends StatefulWidget {
+class SettingPage extends ConsumerStatefulWidget {
   const SettingPage({Key? key}) : super(key: key);
 
   @override
   _SettingPageState createState() => _SettingPageState();
 }
 
-class _SettingPageState extends State<SettingPage> {
+class _SettingPageState extends ConsumerState<SettingPage> {
   @override
   void initState() {
     super.initState();
@@ -61,7 +62,7 @@ class _SettingPageState extends State<SettingPage> {
 
   bool hideEmail = true;
 
-  bool get _effectiveHasNewVersion =>
+  bool _effectiveHasNewVersion(UserSettingState userSetting) =>
       Updater.result == Result.yes &&
       Updater.latestVersion != userSetting.ignoreUpdateVersion;
 
@@ -74,22 +75,14 @@ class _SettingPageState extends State<SettingPage> {
 
   @override
   Widget build(BuildContext context) {
+    final userSetting = ref.watch(userSettingProvider);
+    final accountStore = ref.watch(accountStoreProvider);
+    final effectiveHasNewVersion = _effectiveHasNewVersion(userSetting);
     return Scaffold(
-      // 鸿蒙 HDS：底部不启用 SafeArea——HDS 悬浮底栏浮于内容之上，内容可滚到底栏之后
-      // （沉浸式），由 hdsBottomSpace 保证最后一项可拖到底栏之上；
-      // 非 HDS 模式（Flutter 底栏，extendBody 使内容延伸到底栏之后）则必须保留
-      // 底部 SafeArea，让内容避开 Flutter 底栏，否则最底部选项会被底栏挡住。
       body: SafeArea(
-        bottom: !hdsController.useNativeTabs,
         child: SingleChildScrollView(
           child: Padding(
-            // 底部追加 HDS 底栏高度空白，保证最后一项（退出按钮）能滚动到底栏之上
-            padding: EdgeInsets.only(
-              left: 8.0,
-              top: 8.0,
-              right: 8.0,
-              bottom: 8.0 + hdsBottomSpace(),
-            ),
+            padding: const EdgeInsets.all(8.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
@@ -109,125 +102,114 @@ class _SettingPageState extends State<SettingPage> {
                     ),
                   ],
                 ),
-                Observer(
-                  builder: (context) {
-                    if (accountStore.now != null)
-                      return SingleChildScrollView(
-                        child: Column(
-                          children: <Widget>[
-                            Padding(
-                              padding: const EdgeInsets.all(8.0),
-                              child: InkWell(
-                                onTap: () {
-                                  Navigator.of(
-                                    context,
-                                    rootNavigator: true,
-                                  ).push(
-                                    MaterialPageRoute(
-                                      builder: (_) {
-                                        return AccountSelectPage();
-                                      },
-                                    ),
-                                  );
-                                },
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    PainterAvatar(
-                                      url: accountStore.now!.userImage,
-                                      id: int.parse(accountStore.now!.userId),
-                                    ),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8.0,
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.max,
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.start,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              vertical: 8.0,
-                                            ),
-                                            child: Text(
-                                              accountStore.now!.name,
-                                              style: Theme.of(
-                                                context,
-                                              ).textTheme.titleMedium,
-                                            ),
-                                          ),
-                                          if (accountStore
-                                              .now!
-                                              .mailAddress
-                                              .isNotEmpty)
-                                            Row(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.center,
-                                              children: [
-                                                Text(
-                                                  hideEmail
-                                                      ? accountStore.now!
-                                                            .hiddenEmail()
-                                                      : accountStore
-                                                            .now!
-                                                            .mailAddress,
-                                                  style: Theme.of(
-                                                    context,
-                                                  ).textTheme.bodySmall,
-                                                ),
-                                                SizedBox(width: 6),
-                                                GestureDetector(
-                                                  onTap: () {
-                                                    setState(() {
-                                                      hideEmail = !hideEmail;
-                                                    });
-                                                  },
-                                                  child: Text(
-                                                    hideEmail
-                                                        ? I18n.of(
-                                                            context,
-                                                          ).reveal
-                                                        : I18n.of(context).hide,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .bodySmall!
-                                                        .copyWith(
-                                                          color: Theme.of(
-                                                            context,
-                                                          ).colorScheme.primary,
-                                                        ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                if (accountStore.now != null)
+                  SingleChildScrollView(
+                    child: Column(
+                      children: <Widget>[
+                        Padding(
+                          padding: const EdgeInsets.all(8.0),
+                          child: InkWell(
+                            onTap: () {
+                              Navigator.of(context, rootNavigator: true).push(
+                                MaterialPageRoute(
+                                  builder: (_) {
+                                    return AccountSelectPage();
+                                  },
                                 ),
-                              ),
-                            ),
-                            ListTile(
-                              leading: Icon(Icons.account_box),
-                              title: Text(I18n.of(context).account_message),
-                              onTap: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (BuildContext context) =>
-                                        AccountEditPage(),
+                              );
+                            },
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                PainterAvatar(
+                                  url: accountStore.now!.userImage,
+                                  id: int.parse(accountStore.now!.userId),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8.0,
                                   ),
-                                );
-                              },
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.max,
+                                    mainAxisAlignment: MainAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 8.0,
+                                        ),
+                                        child: Text(
+                                          accountStore.now!.name,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium,
+                                        ),
+                                      ),
+                                      if (accountStore
+                                          .now!
+                                          .mailAddress
+                                          .isNotEmpty)
+                                        Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              hideEmail
+                                                  ? accountStore.now!
+                                                        .hiddenEmail()
+                                                  : accountStore
+                                                        .now!
+                                                        .mailAddress,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall,
+                                            ),
+                                            SizedBox(width: 6),
+                                            GestureDetector(
+                                              onTap: () {
+                                                setState(() {
+                                                  hideEmail = !hideEmail;
+                                                });
+                                              },
+                                              child: Text(
+                                                hideEmail
+                                                    ? I18n.of(context).reveal
+                                                    : I18n.of(context).hide,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall!
+                                                    .copyWith(
+                                                      color: Theme.of(context)
+                                                          .colorScheme
+                                                          .primary,
+                                                    ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
-                      );
-                    return Container();
-                  },
-                ),
+                        ListTile(
+                          leading: Icon(Icons.account_box),
+                          title: Text(I18n.of(context).account_message),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (BuildContext context) =>
+                                    AccountEditPage(),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
                 Divider(),
                 Column(
                   children: <Widget>[
@@ -305,15 +287,11 @@ class _SettingPageState extends State<SettingPage> {
                       title: Text(I18n.of(context).about),
                       onTap: () => Leader.push(
                         context,
-                        AboutPage(newVersion: _effectiveHasNewVersion),
+                        AboutPage(newVersion: effectiveHasNewVersion),
                       ),
-                      trailing: Observer(
-                        builder: (context) {
-                          return Visibility(
-                            child: NewVersionChip(),
-                            visible: _effectiveHasNewVersion,
-                          );
-                        },
+                      trailing: Visibility(
+                        child: NewVersionChip(),
+                        visible: effectiveHasNewVersion,
                       ),
                     ),
                     if (_needBoardSection)
@@ -325,22 +303,18 @@ class _SettingPageState extends State<SettingPage> {
                           BoardPage(boardList: _boardList),
                         ),
                       ),
-                    Observer(
-                      builder: (context) {
-                        if (accountStore.now != null)
-                          return ListTile(
-                            leading: Icon(Icons.arrow_back),
-                            title: Text(I18n.of(context).logout),
-                            onTap: () => _showLogoutDialog(context),
-                          );
-                        else
-                          return ListTile(
-                            leading: Icon(Icons.arrow_back),
-                            title: Text(I18n.of(context).login),
-                            onTap: () => Leader.push(context, LoginPage()),
-                          );
-                      },
-                    ),
+                    if (accountStore.now != null)
+                      ListTile(
+                        leading: Icon(Icons.arrow_back),
+                        title: Text(I18n.of(context).logout),
+                        onTap: () => _showLogoutDialog(context),
+                      )
+                    else
+                      ListTile(
+                        leading: Icon(Icons.arrow_back),
+                        title: Text(I18n.of(context).login),
+                        onTap: () => Leader.push(context, LoginPage()),
+                      ),
                   ],
                 ),
               ],
@@ -377,7 +351,7 @@ class _SettingPageState extends State<SettingPage> {
     switch (result) {
       case "OK":
         {
-          accountStore.deleteAll();
+          ref.read(accountStoreProvider.notifier).deleteAll();
         }
         break;
       case "CANCEL":

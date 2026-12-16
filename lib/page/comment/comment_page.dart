@@ -18,8 +18,8 @@ import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:easy_refresh/easy_refresh.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:pixez/component/comment_emoji_text.dart';
 import 'package:pixez/component/painter_avatar.dart';
 import 'package:pixez/component/pixez_default_header.dart';
@@ -27,18 +27,18 @@ import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/comment_response.dart';
 import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/comment/comment_store.dart';
 import 'package:pixez/page/report/report_items_page.dart';
-import 'package:pixez/supportor_plugin.dart';
+import 'package:pixez/store/mute_store.dart';
+import 'package:pixez_text_processing/pixez_text_processing.dart';
 import 'package:pixez/utils/haptic_util.dart';
 import 'package:share_plus/share_plus.dart';
 
 enum CommentArtWorkType { ILLUST, NOVEL }
 
-class CommentPage extends StatefulWidget {
+class CommentPage extends ConsumerStatefulWidget {
   final int id;
   final bool isReplay;
   final int? pId;
@@ -58,13 +58,15 @@ class CommentPage extends StatefulWidget {
   _CommentPageState createState() => _CommentPageState();
 }
 
-class _CommentPageState extends State<CommentPage> {
+class _CommentPageState extends ConsumerState<CommentPage> {
   late TextEditingController _editController;
   int? parentCommentId;
   String? parentCommentName;
   late EasyRefreshController easyRefreshController;
   late CommentStore _store;
-  String _commentText = "";
+
+  CommentStoreProvider get _provider =>
+      commentStoreProvider(widget.id, widget.pId, widget.isReplay, widget.type);
 
   List<String> banList = [
     "bb8.news",
@@ -78,6 +80,7 @@ class _CommentPageState extends State<CommentPage> {
 
   @override
   void initState() {
+    super.initState();
     supportTranslate = SupportorPlugin.supportTranslate;
     _focusNode = FocusNode();
     parentCommentId = widget.isReplay ? widget.pId : null;
@@ -87,14 +90,9 @@ class _CommentPageState extends State<CommentPage> {
       controlFinishLoad: true,
       controlFinishRefresh: true,
     );
-    _store = CommentStore(
-      easyRefreshController,
-      widget.id,
-      widget.pId,
-      widget.isReplay,
-      widget.type,
-    )..fetch();
-    super.initState();
+    _store = ref.read(_provider.notifier);
+    _store.controller = easyRefreshController;
+    Future.microtask(() => _store.fetch());
     supportTranslateCheck();
   }
 
@@ -150,13 +148,13 @@ class _CommentPageState extends State<CommentPage> {
     );
   }
 
-  bool commentHateByUser(Comment comment) {
-    for (var i in muteStore.banComments) {
+  bool commentHateByUser(Comment comment, MuteState mute) {
+    for (var i in mute.banComments) {
       if (i.commentId == comment.id.toString()) {
         return true;
       }
     }
-    for (var i in muteStore.banUserIds) {
+    for (var i in mute.banUserIds) {
       if (i.userId == comment.user?.id?.toString()) {
         return true;
       }
@@ -166,8 +164,10 @@ class _CommentPageState extends State<CommentPage> {
 
   @override
   Widget build(BuildContext context) {
+    final commentState = ref.watch(_provider);
+    final mute = ref.watch(muteStoreProvider);
     return Listener(
-      child: _buildBody(context),
+      child: _buildBody(context, commentState, mute),
       behavior: HitTestBehavior.translucent,
       onPointerDown: (value) {
         if (_focusNode.hasFocus) _focusNode.unfocus();
@@ -178,7 +178,11 @@ class _CommentPageState extends State<CommentPage> {
     );
   }
 
-  Container _buildBody(BuildContext context) {
+  Container _buildBody(
+    BuildContext context,
+    CommentState commentState,
+    MuteState mute,
+  ) {
     return Container(
       child: Scaffold(
         appBar: AppBar(title: Text('${I18n.of(context).view_comment}')),
@@ -191,30 +195,32 @@ class _CommentPageState extends State<CommentPage> {
                   controller: easyRefreshController,
                   onRefresh: () => _store.fetch(),
                   onLoad: () => _store.next(),
-                  child: Observer(
+                  child: Builder(
                     builder: (context) {
-                      if (_store.errorMessage != null) {
+                      if (commentState.errorMessage != null) {
                         return Container(
-                          child: Center(child: Text(_store.errorMessage!)),
+                          child: Center(
+                            child: Text(commentState.errorMessage!),
+                          ),
                         );
                       }
-                      if (_store.isEmpty) {
+                      if (commentState.isEmpty) {
                         return Container(
                           child: Center(
                             child: Padding(
                               padding: const EdgeInsets.all(8.0),
                               child: Text(
                                 '[ ]',
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.headlineMedium,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineMedium,
                               ),
                             ),
                           ),
                         );
                       }
-                      var comments = _store.comments
-                          .where((element) => !commentHateByUser(element))
+                      var comments = commentState.comments
+                          .where((element) => !commentHateByUser(element, mute))
                           .toList();
                       return comments.isNotEmpty
                           ? ListView.separated(
@@ -267,9 +273,9 @@ class _CommentPageState extends State<CommentPage> {
                                                   maxLines: 1,
                                                   style: TextStyle(
                                                     fontSize: 12,
-                                                    color: Theme.of(
-                                                      context,
-                                                    ).colorScheme.secondary,
+                                                    color: Theme.of(context)
+                                                        .colorScheme
+                                                        .secondary,
                                                     overflow:
                                                         TextOverflow.ellipsis,
                                                   ),
@@ -313,9 +319,8 @@ class _CommentPageState extends State<CommentPage> {
                                                 ),
                                                 child: ActionChip(
                                                   label: Text(
-                                                    I18n.of(
-                                                      context,
-                                                    ).view_replies,
+                                                    I18n.of(context)
+                                                        .view_replies,
                                                   ),
                                                   onPressed: () async {
                                                     Leader.push(
@@ -344,9 +349,9 @@ class _CommentPageState extends State<CommentPage> {
                                                     .textTheme
                                                     .bodySmall
                                                     ?.copyWith(
-                                                      color: Theme.of(
-                                                        context,
-                                                      ).colorScheme.secondary,
+                                                      color: Theme.of(context)
+                                                          .colorScheme
+                                                          .secondary,
                                                     ),
                                               ),
                                             ),
@@ -380,9 +385,9 @@ class _CommentPageState extends State<CommentPage> {
                           : Container(
                               child: Center(
                                 child: CircularProgressIndicator(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.secondary,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .secondary,
                                 ),
                               ),
                             );
@@ -395,9 +400,9 @@ class _CommentPageState extends State<CommentPage> {
                 child: Column(
                   children: [
                     Container(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainer, // TODO: edge to edge
+                      color: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainer, // TODO: edge to edge
                       child: Row(
                         children: <Widget>[
                           IconButton(
@@ -431,19 +436,14 @@ class _CommentPageState extends State<CommentPage> {
                                 data: Theme.of(context).copyWith(
                                   colorScheme: Theme.of(context).colorScheme
                                       .copyWith(
-                                        primary: Theme.of(
-                                          context,
-                                        ).colorScheme.secondary,
+                                        primary: Theme.of(context)
+                                            .colorScheme
+                                            .secondary,
                                       ),
                                 ),
                                 child: TextField(
                                   controller: _editController,
                                   maxLength: 140,
-                                  onChanged: (value) {
-                                    setState(() {
-                                      _commentText = value;
-                                    });
-                                  },
                                   decoration: InputDecoration(
                                     labelText:
                                         "${I18n.of(context).reply_to} ${parentCommentName == null ? "illust" : parentCommentName}",
@@ -565,7 +565,9 @@ class _CommentPageState extends State<CommentPage> {
                           title: Text(I18n.of(context).ban),
                           onTap: () async {
                             Navigator.of(context).pop();
-                            await muteStore.insertComment(comment);
+                            await ref
+                                .read(muteStoreProvider.notifier)
+                                .insertComment(comment);
                           },
                         ),
                         ListTile(
@@ -574,8 +576,9 @@ class _CommentPageState extends State<CommentPage> {
                             Navigator.of(context).pop();
                             Reporter.show(
                               context,
-                              () async =>
-                                  await muteStore.insertComment(comment),
+                              () async => await ref
+                                  .read(muteStoreProvider.notifier)
+                                  .insertComment(comment),
                             );
                           },
                         ),

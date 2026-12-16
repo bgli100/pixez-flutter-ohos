@@ -15,14 +15,12 @@
  */
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
-import 'package:pixez/harmony_adapt/hds_mini_bar_scope.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/page/picture/illust_lighting_page.dart';
 import 'package:pixez/page/saucenao/sauce_store.dart';
 
-class SauceNaoPage extends StatefulWidget {
+class SauceNaoPage extends ConsumerStatefulWidget {
   final String? path;
 
   const SauceNaoPage({Key? key, this.path}) : super(key: key);
@@ -31,24 +29,30 @@ class SauceNaoPage extends StatefulWidget {
   _SauceNaoPageState createState() => _SauceNaoPageState();
 }
 
-class _SauceNaoPageState extends State<SauceNaoPage> {
-  SauceStore _store = SauceStore();
-
-  @override
-  void dispose() {
-    _store.dispose();
-    super.dispose();
-  }
-
+class _SauceNaoPageState extends ConsumerState<SauceNaoPage> {
   @override
   void initState() {
     super.initState();
-    _store.observableStream.listen((event) {
-      if (event != null && _store.results.isNotEmpty) {
+    if (widget.path != null) {
+      Future.microtask(() {
+        if (mounted) {
+          ref
+              .read(sauceStoreProvider.notifier)
+              .findImage(context: context, path: widget.path);
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sauceState = ref.watch(sauceStoreProvider);
+    ref.listen(sauceStoreProvider.select((s) => s.results), (previous, next) {
+      if (next.isNotEmpty) {
         Navigator.of(context).push(
           MaterialPageRoute(
             builder: (context) => PageView(
-              children: _store.results
+              children: next
                   .map((element) => IllustLightingPage(id: element))
                   .toList(),
             ),
@@ -56,24 +60,14 @@ class _SauceNaoPageState extends State<SauceNaoPage> {
         );
       }
     });
-    if (widget.path != null) {
-      _store.findImage(context: context, path: widget.path);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final Widget scaffold = Scaffold(
-      // 鸿蒙 HDS：启用时隐藏 Flutter 选图钮（由原生迷你胶囊替代）
-      floatingActionButton: hdsController.useNativeTabs
-          ? null
-          : FloatingActionButton(
-              child: Icon(Icons.add_photo_alternate),
-              backgroundColor: Theme.of(context).colorScheme.secondary,
-              onPressed: () {
-                _store.findImage(context: context);
-              },
-            ),
+    return Scaffold(
+      floatingActionButton: FloatingActionButton(
+        child: Icon(Icons.add_photo_alternate),
+        backgroundColor: Theme.of(context).colorScheme.secondary,
+        onPressed: () {
+          ref.read(sauceStoreProvider.notifier).findImage(context: context);
+        },
+      ),
       appBar: AppBar(title: Icon(Icons.dashboard)),
       body: Container(
         child: ListView(
@@ -84,9 +78,9 @@ class _SauceNaoPageState extends State<SauceNaoPage> {
                 child: Center(child: Text('SauceNAO')),
               ),
             ),
-            Observer(
+            Builder(
               builder: (_) {
-                if (_store.notStart) {
+                if (sauceState.notStart) {
                   return Card(
                     child: Padding(
                       padding: const EdgeInsets.all(8.0),
@@ -96,12 +90,12 @@ class _SauceNaoPageState extends State<SauceNaoPage> {
                 }
                 return InkWell(
                   child: Card(
-                    child: _store.results.isNotEmpty
+                    child: sauceState.results.isNotEmpty
                         ? Padding(
                             padding: const EdgeInsets.all(8.0),
                             child: Text(
                               I18n.of(context).tap_to_show_results(
-                                _store.results.length.toString(),
+                                sauceState.results.length.toString(),
                               ),
                             ),
                           )
@@ -110,11 +104,11 @@ class _SauceNaoPageState extends State<SauceNaoPage> {
                           ),
                   ),
                   onTap: () {
-                    if (_store.results.isNotEmpty) {
+                    if (sauceState.results.isNotEmpty) {
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (context) => PageView(
-                            children: _store.results
+                            children: sauceState.results
                                 .map(
                                   (element) => IllustLightingPage(id: element),
                                 )
@@ -130,11 +124,6 @@ class _SauceNaoPageState extends State<SauceNaoPage> {
           ],
         ),
       ),
-    );
-    return HdsMiniBarScope(
-      icon: 'photo',
-      onTap: () => _store.findImage(context: context),
-      child: scaffold,
     );
   }
 }

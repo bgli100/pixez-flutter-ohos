@@ -12,7 +12,6 @@ import 'package:pixez/network/api_client.dart';
 import 'package:pixez/page/novel/component/novel_bookmark_button.dart';
 import 'package:pixez/page/novel/new/novel_watch_list_notifier.dart';
 import 'package:pixez/page/novel/user/novel_users_page.dart';
-import 'package:pixez/page/novel/viewer/novel_store.dart';
 import 'package:pixez/page/novel/viewer/novel_viewer.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -24,15 +23,9 @@ final novelSeriesProvider =
 class NovelSeriesState {
   final NovelSeriesDetail novelSeriesDetail;
   final List<Novel> novels;
-  final List<NovelStore> novelStores;
   final String? nextUrl;
 
-  NovelSeriesState(
-    this.novelSeriesDetail,
-    this.novels,
-    this.novelStores,
-    this.nextUrl,
-  );
+  NovelSeriesState(this.novelSeriesDetail, this.novels, this.nextUrl);
 }
 
 class NovelSeriesNotifier extends Notifier<NovelSeriesState?> {
@@ -45,11 +38,9 @@ class NovelSeriesNotifier extends Notifier<NovelSeriesState?> {
     try {
       final response = await apiClient.novelSeries(id);
       final detail = NovelSeriesResponse.fromJson(response.data);
-      final list = detail.novels.map((e) => NovelStore(e.id, e)).toList();
       final result = NovelSeriesState(
         detail.novelSeriesDetail,
         detail.novels,
-        list,
         detail.nextUrl,
       );
       state = result;
@@ -65,11 +56,9 @@ class NovelSeriesNotifier extends Notifier<NovelSeriesState?> {
       try {
         final response = await apiClient.getNext(state!.nextUrl!);
         final detail = NovelSeriesResponse.fromJson(response.data);
-        final list = detail.novels.map((e) => NovelStore(e.id, e)).toList();
         final result = NovelSeriesState(
           detail.novelSeriesDetail,
           state!.novels + detail.novels,
-          state!.novelStores + list,
           detail.nextUrl,
         );
         state = result;
@@ -94,7 +83,6 @@ class NovelSeriesNotifier extends Notifier<NovelSeriesState?> {
       final result = NovelSeriesState(
         updatedDetail,
         state!.novels,
-        state!.novelStores,
         state!.nextUrl,
       );
       state = result;
@@ -113,7 +101,6 @@ class NovelSeriesNotifier extends Notifier<NovelSeriesState?> {
       final result = NovelSeriesState(
         updatedDetail,
         state!.novels,
-        state!.novelStores,
         state!.nextUrl,
       );
       state = result;
@@ -301,13 +288,7 @@ class NovelSeriesPage extends HookConsumerWidget {
                     SliverList(
                       delegate: SliverChildBuilderDelegate((context, index) {
                         final novel = data.novels[index];
-                        return _buildItem(
-                          context,
-                          novel,
-                          data.novelStores[index],
-                          index,
-                          refreshState,
-                        );
+                        return _buildItem(context, novel, index, refreshState);
                       }, childCount: data.novels.length),
                     ),
                   ],
@@ -326,7 +307,6 @@ class NovelSeriesPage extends HookConsumerWidget {
   Widget _buildItem(
     BuildContext context,
     Novel novel,
-    NovelStore novelStore,
     int index,
     ValueNotifier<int> refreshState,
   ) {
@@ -338,7 +318,7 @@ class NovelSeriesPage extends HookConsumerWidget {
             await Navigator.of(context, rootNavigator: true).push(
               MaterialPageRoute(
                 builder: (BuildContext context) =>
-                    NovelViewerPage(id: novel.id, novelStore: novelStore),
+                    NovelViewerPage(id: novel.id, novel: novel),
               ),
             );
             refreshState.value = refreshState.value + 1;
@@ -378,9 +358,9 @@ class NovelSeriesPage extends HookConsumerWidget {
                               maxLines: 1,
                               style: Theme.of(context).textTheme.bodySmall!
                                   .copyWith(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.secondary,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .secondary,
                                   ),
                             ),
                           ),
@@ -396,9 +376,9 @@ class NovelSeriesPage extends HookConsumerWidget {
                                 for (var f in novel.tags)
                                   Text(
                                     f.name,
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.bodySmall,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall,
                                   ),
                               ],
                             ),
@@ -415,7 +395,7 @@ class NovelSeriesPage extends HookConsumerWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.max,
                   children: [
-                    NovelBookmarkButton(novel: novelStore.novel!),
+                    NovelBookmarkButton(novel: novel),
                     Text(
                       '${novel.totalBookmarks}',
                       style: Theme.of(context).textTheme.bodySmall,

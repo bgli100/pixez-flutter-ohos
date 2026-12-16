@@ -195,7 +195,7 @@ class _UserDetailPageState extends State<UserDetailPage> {
                         final url = profile?.twitter_url;
                         if (url != null) {
                           try {
-                            if (Platform.isIOS || Platform.isOhos) {
+                            if (Platform.isIOS) {
                               await launchUrlString(
                                 url,
                                 mode: LaunchMode.externalApplication,
@@ -232,10 +232,7 @@ class _UserDetailPageState extends State<UserDetailPage> {
                         if (public?.pawoo == null || !public!.pawoo) return;
                         var url = detail?.profile.pawoo_url;
                         try {
-                          await launchUrlString(
-                            url!,
-                            mode: LaunchMode.externalApplication,
-                          );
+                          await launchUrlString(url!);
                         } catch (e) {}
                       },
                     ),

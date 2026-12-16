@@ -7,12 +7,12 @@ import SharedPreferencesPlugin from 'shared_preferences_ohos';
 import SharePlusOhosPlugin from 'share_plus';
 import PathProviderPlugin from 'path_provider_ohos';
 import ReceiveSharingIntentOhosPlugin from 'receive_sharing_intent';
+import FilePickerPlugin from 'file_picker_ohos';
+import ImagePickerPlugin from 'image_picker_ohos';
 import PermissionHandlerPlugin from 'permission_handler_ohos';
 import PackageInfoPlugin from 'package_info_plus';
 import InAppPurchasePlugin from 'in_app_purchase_ohos';
-import ImagePickerPlugin from 'image_picker_ohos';
 import ImageGallerySaverPlugin from 'image_gallery_saver';
-import FilePickerPlugin from 'file_picker_ohos';
 import DeviceInfoPlusPlugin from 'device_info_plus';
 
 /**
@@ -35,12 +35,12 @@ export class GeneratedPluginRegistrant {
       flutterEngine.getPlugins()?.add(new SharePlusOhosPlugin());
       flutterEngine.getPlugins()?.add(new PathProviderPlugin());
       flutterEngine.getPlugins()?.add(new ReceiveSharingIntentOhosPlugin());
+      flutterEngine.getPlugins()?.add(new FilePickerPlugin());
+      flutterEngine.getPlugins()?.add(new ImagePickerPlugin());
       flutterEngine.getPlugins()?.add(new PermissionHandlerPlugin());
       flutterEngine.getPlugins()?.add(new PackageInfoPlugin());
       flutterEngine.getPlugins()?.add(new InAppPurchasePlugin());
-      flutterEngine.getPlugins()?.add(new ImagePickerPlugin());
       flutterEngine.getPlugins()?.add(new ImageGallerySaverPlugin());
-      flutterEngine.getPlugins()?.add(new FilePickerPlugin());
       flutterEngine.getPlugins()?.add(new DeviceInfoPlusPlugin());
     } catch (e) {
       Log.e(

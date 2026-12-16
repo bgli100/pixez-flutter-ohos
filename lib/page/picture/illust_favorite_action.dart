@@ -6,35 +6,47 @@
  * Foundation, either version 3 of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful, but WITHOUT ANY
- * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
- * FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more details.
+ * WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+ * PARTICULAR PURPOSE.  See the GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License along with
  * this program. If not, see <http://www.gnu.org/licenses/>.
  *
  */
 import 'package:bot_toast/bot_toast.dart';
-import 'package:flutter/material.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/models/illust.dart';
 import 'package:pixez/page/picture/illust_store.dart';
-import 'package:pixez/page/user/user_store.dart';
+import 'package:pixez/store/save_store.dart';
+import 'package:pixez/store/user_setting.dart';
 
 /// 收藏/取消收藏当前插画（与详情页收藏悬浮钮逻辑一致）。
-/// 供详情页收藏 FAB 与鸿蒙 HDS 迷你胶囊共用。
+/// 供详情页收藏 FAB 与鸿蒙 HDS 迷你胶囊共用（Riverpod 版）。
 Future<void> toggleIllustFavorite(
   BuildContext context,
-  IllustStore store, {
-  UserStore? userStore,
+  WidgetRef ref,
+  int id, {
+  Illusts? illusts,
 }) async {
-  if (userSetting.saveAfterStar && (store.state == 0)) {
-    saveStore.saveImage(store.illusts!);
+  final provider = illustStoreProvider(id, illusts);
+  var state = ref.read(provider);
+  if (state.illusts == null) {
+    await ref.read(provider.notifier).fetch();
+    if (!context.mounted) return;
+    state = ref.read(provider);
+    if (state.illusts == null) return;
   }
-  // TODO: 添加配置项 开关和过滤器
+  final setting = ref.read(userSettingProvider);
+  final store = ref.read(provider.notifier);
+  if (setting.saveAfterStar && (state.state == 0)) {
+    ref.read(saveStoreProvider).saveImage(state.illusts!);
+  }
   final List<String>? tags;
-  if (userSetting.autoTagWhenStar) {
+  if (setting.autoTagWhenStar) {
     final filters = [RegExp(r"\d+users入り")];
-    tags = store.illusts!.tags
+    tags = state.illusts!.tags
         .map((tag) => tag.name)
         .where((tag) => !filters.any((regex) => regex.hasMatch(tag)))
         .toList();
@@ -42,15 +54,15 @@ Future<void> toggleIllustFavorite(
     tags = null;
   }
   bool success = await store.star(
-    restrict: userSetting.defaultPrivateLike ? "private" : "public",
+    restrict: setting.defaultPrivateLike ? "private" : "public",
     tags: tags,
   );
-  if (success && userSetting.followAfterStar) {
+  if (success && setting.followAfterStar) {
     bool followSuccess = await store.followAfterStar();
     if (followSuccess) {
-      userStore?.isFollow = true;
+      if (!context.mounted) return;
       BotToast.showText(
-        text: "${store.illusts!.user.name} ${I18n.of(context).followed}",
+        text: "${state.illusts!.user.name} ${I18n.of(context).followed}",
       );
     }
   }

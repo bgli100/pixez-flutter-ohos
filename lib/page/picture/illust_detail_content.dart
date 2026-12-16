@@ -1,14 +1,13 @@
 import 'dart:io';
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:pixez/component/selectable_html.dart';
 import 'package:pixez/component/selection_horizontal_scroll.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/exts.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/ban_tag.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/page/comment/comment_page.dart';
@@ -18,42 +17,37 @@ import 'package:pixez/page/search/result_page.dart';
 import 'package:pixez/page/series/illust_series_page.dart';
 import 'package:pixez/page/user/user_store.dart';
 import 'package:pixez/page/user/users_page.dart';
-import 'package:pixez/supportor_plugin.dart';
+import 'package:pixez/store/book_tag_store.dart';
+import 'package:pixez/store/mute_store.dart';
+import 'package:pixez_text_processing/pixez_text_processing.dart';
 import 'package:pixez/component/painter_avatar.dart';
 import 'package:pixez/utils/haptic_util.dart';
 import 'package:share_plus/share_plus.dart';
 
-class IllustDetailContent extends StatefulWidget {
+class IllustDetailContent extends ConsumerStatefulWidget {
   final Illusts illusts;
-  final UserStore? userStore;
-  final IllustStore? illustStore;
   final VoidCallback loadAbout;
   const IllustDetailContent({
     super.key,
     required this.illusts,
-    this.userStore,
-    this.illustStore,
     required this.loadAbout,
   });
 
   @override
-  State<IllustDetailContent> createState() => _IllustDetailContentState();
+  ConsumerState<IllustDetailContent> createState() =>
+      _IllustDetailContentState();
 }
 
-class _IllustDetailContentState extends State<IllustDetailContent> {
+class _IllustDetailContentState extends ConsumerState<IllustDetailContent> {
   late Illusts _illusts;
 
-  late UserStore? userStore;
   late FocusNode _focusNode;
-  late IllustStore? _illustStore;
   String _selectedText = "";
 
   @override
   void initState() {
     _focusNode = FocusNode();
     _illusts = widget.illusts;
-    _illustStore = widget.illustStore;
-    userStore = widget.userStore;
     super.initState();
     supportTranslateCheck();
     widget.loadAbout();
@@ -78,28 +72,23 @@ class _IllustDetailContentState extends State<IllustDetailContent> {
 
   @override
   Widget build(BuildContext context) {
-    return Observer(
-      builder: (_) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildInfoArea(context, _illusts),
-            _buildNameAvatar(context, _illusts),
-            _buildTagArea(context, _illusts),
-            _buildCaptionArea(_illusts),
-            _buildCommentTextArea(context, _illusts),
-            Padding(
-              padding: const EdgeInsets.only(
-                left: 16.0,
-                right: 16.0,
-                bottom: 4.0,
-              ),
-              child: Text(I18n.of(context).about_picture),
-            ),
-          ],
-        );
-      },
+    final illustStoreState = ref.watch(
+      illustStoreProvider(widget.illusts.id, widget.illusts),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildInfoArea(context, _illusts),
+        _buildNameAvatar(context, _illusts),
+        _buildTagArea(context, _illusts),
+        _buildCaptionArea(_illusts, illustStoreState),
+        _buildCommentTextArea(context, _illusts),
+        Padding(
+          padding: const EdgeInsets.only(left: 16.0, right: 16.0, bottom: 4.0),
+          child: Text(I18n.of(context).about_picture),
+        ),
+      ],
     );
   }
 
@@ -115,9 +104,8 @@ class _IllustDetailContentState extends State<IllustDetailContent> {
             child: SelectionArea(
               child: Text(
                 data.title,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium!.copyWith(fontSize: 18),
+                style: Theme.of(context).textTheme.bodyMedium!
+                    .copyWith(fontSize: 18),
               ),
             ),
           ),
@@ -262,15 +250,12 @@ class _IllustDetailContentState extends State<IllustDetailContent> {
                   children: [
                     TextSpan(
                       text: " ",
-                      style: Theme.of(
-                        context,
-                      ).textTheme.titleSmall!.copyWith(fontSize: 12),
+                      style: Theme.of(context).textTheme.titleSmall!
+                          .copyWith(fontSize: 12),
                     ),
                   ],
-                  style: Theme.of(context).textTheme.titleSmall!.copyWith(
-                    color: Colors.white,
-                    fontSize: 12,
-                  ),
+                  style: Theme.of(context).textTheme.titleSmall!
+                      .copyWith(color: Colors.white, fontSize: 12),
                 ),
               ),
             ),
@@ -280,18 +265,25 @@ class _IllustDetailContentState extends State<IllustDetailContent> {
     );
   }
 
-  Widget _buildCaptionArea(Illusts data) {
+  Widget _buildCaptionArea(Illusts data, IllustStoreState illustStoreState) {
     final caption = data.caption.isEmpty
-        ? _illustStore?.illusts?.caption ?? ""
+        ? illustStoreState.illusts?.caption ?? ""
         : data.caption;
-    if (caption.isEmpty && _illustStore?.captionFetchError == true) {
+    if (caption.isEmpty && illustStoreState.captionFetchError == true) {
       return Container(
         margin: EdgeInsets.only(top: 4),
         child: Container(
           child: Center(
             child: InkWell(
               onTap: () {
-                _illustStore?.fetch();
+                ref
+                    .read(
+                      illustStoreProvider(
+                        widget.illusts.id,
+                        widget.illusts,
+                      ).notifier,
+                    )
+                    .fetch();
               },
               child: Icon(Icons.refresh),
             ),
@@ -299,7 +291,7 @@ class _IllustDetailContentState extends State<IllustDetailContent> {
         ),
       );
     }
-    if (caption.isEmpty && _illustStore?.captionFetching == true) {
+    if (caption.isEmpty && illustStoreState.captionFetching == true) {
       return Container(
         child: Center(
           child: Padding(
@@ -425,9 +417,8 @@ class _IllustDetailContentState extends State<IllustDetailContent> {
               children: [
                 TextSpan(
                   text: "${f.name}",
-                  style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
+                  style: Theme.of(context).textTheme.bodyLarge!
+                      .copyWith(color: Theme.of(context).colorScheme.primary),
                 ),
                 if (f.translatedName != null)
                   TextSpan(
@@ -462,14 +453,19 @@ class _IllustDetailContentState extends State<IllustDetailContent> {
     )) {
       case 0:
         {
-          muteStore.insertBanTag(
-            BanTagPersist(name: f.name, translateName: f.translatedName ?? ""),
-          );
+          ref
+              .read(muteStoreProvider.notifier)
+              .insertBanTag(
+                BanTagPersist(
+                  name: f.name,
+                  translateName: f.translatedName ?? "",
+                ),
+              );
         }
         break;
       case 1:
         {
-          bookTagStore.bookTag(f.name);
+          ref.read(bookTagStoreProvider.notifier).bookTag(f.name);
         }
         break;
       case 2:
@@ -523,16 +519,14 @@ class _IllustDetailContentState extends State<IllustDetailContent> {
                 children: [
                   TextSpan(
                     text: " ",
-                    style: Theme.of(
-                      context,
-                    ).textTheme.titleSmall!.copyWith(fontSize: 12),
+                    style: Theme.of(context).textTheme.titleSmall!
+                        .copyWith(fontSize: 12),
                   ),
                   if (f.translatedName != null)
                     TextSpan(
                       text: "${f.translatedName}",
-                      style: Theme.of(
-                        context,
-                      ).textTheme.titleSmall!.copyWith(fontSize: 12),
+                      style: Theme.of(context).textTheme.titleSmall!
+                          .copyWith(fontSize: 12),
                     ),
                 ],
                 style: Theme.of(context).textTheme.titleSmall!.copyWith(
@@ -547,110 +541,98 @@ class _IllustDetailContentState extends State<IllustDetailContent> {
     );
   }
 
-  Future<void> _push2UserPage(BuildContext context, Illusts illust) async {
+  Future<void> _push2UserPage(
+    BuildContext context,
+    Illusts illust,
+    UserStoreProvider userProvider,
+  ) async {
     await Leader.push(
       context,
-      UsersPage(
-        id: illust.user.id,
-        userStore: userStore,
-        heroTag: this.hashCode.toString(),
-      ),
+      UsersPage(id: illust.user.id, heroTag: this.hashCode.toString()),
     );
-    widget.illustStore?.illusts!.user.isFollowed = userStore!.isFollow;
+    illust.user.isFollowed = ref.read(userProvider).isFollow;
   }
 
   Widget _buildNameAvatar(BuildContext context, Illusts illust) {
-    if (userStore == null)
-      userStore = UserStore(illust.user.id, null, illust.user);
-    return Observer(
-      builder: (_) {
-        return InkWell(
-          onTap: () async {
-            await _push2UserPage(context, illust);
-          },
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              Padding(
-                child: Hero(
-                  tag:
-                      illust.user.profileImageUrls.medium +
-                      this.hashCode.toString(),
-                  child: PainterAvatar(
-                    url: illust.user.profileImageUrls.medium,
-                    id: illust.user.id,
-                    size: Size(32, 32),
-                    onTap: () async {
-                      await Leader.push(
-                        context,
-                        UsersPage(
-                          id: illust.user.id,
-                          userStore: userStore,
-                          heroTag: this.hashCode.toString(),
-                        ),
-                      );
-                      widget.illustStore?.illusts!.user.isFollowed =
-                          userStore!.isFollow;
-                    },
-                  ),
-                ),
-                padding: EdgeInsets.only(left: 16.0),
+    // Same key as UsersPage uses so follow state stays in sync across pages.
+    final userProvider = userStoreProvider(illust.user.id, null);
+    final userState = ref.watch(userProvider);
+    return InkWell(
+      onTap: () async {
+        await _push2UserPage(context, illust, userProvider);
+      },
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          Padding(
+            child: Hero(
+              tag:
+                  illust.user.profileImageUrls.medium +
+                  this.hashCode.toString(),
+              child: PainterAvatar(
+                url: illust.user.profileImageUrls.medium,
+                id: illust.user.id,
+                size: Size(32, 32),
+                onTap: () async {
+                  await Leader.push(
+                    context,
+                    UsersPage(
+                      id: illust.user.id,
+                      heroTag: this.hashCode.toString(),
+                    ),
+                  );
+                  illust.user.isFollowed = ref.read(userProvider).isFollow;
+                },
               ),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.all(12.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: <Widget>[
-                      Hero(
-                        tag: illust.user.name + this.hashCode.toString(),
-                        child: SelectionArea(
-                          child: GestureDetector(
-                            onTap: () {
-                              _push2UserPage(context, illust);
-                            },
-                            child: Text(
-                              illust.user.name,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: Theme.of(
-                                  context,
-                                ).textTheme.bodySmall!.color,
-                              ),
-                            ),
+            ),
+            padding: EdgeInsets.only(left: 16.0),
+          ),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.all(12.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: <Widget>[
+                  Hero(
+                    tag: illust.user.name + this.hashCode.toString(),
+                    child: SelectionArea(
+                      child: GestureDetector(
+                        onTap: () {
+                          _push2UserPage(context, illust, userProvider);
+                        },
+                        child: Text(
+                          illust.user.name,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Theme.of(context).textTheme.bodySmall!.color,
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
-              UserFollowButton(
-                id: illust.user.id,
-                followed:
-                    userStore?.isFollow ?? illust.user.isFollowed ?? false,
-                onPressed: () async {
-                  await userStore?.follow();
-                  if (userStore?.isFollow != null) {
-                    widget.illustStore?.illusts?.user.isFollowed =
-                        userStore?.isFollow;
-                  }
-                },
-                onConfirm: (follow, restrict) {
-                  userStore?.followWithRestrict(follow, restrict);
-                  if (userStore?.isFollow != null) {
-                    widget.illustStore?.illusts?.user.isFollowed =
-                        userStore?.isFollow;
-                  }
-                },
-              ),
-              SizedBox(width: 12),
-            ],
+            ),
           ),
-        );
-      },
+          UserFollowButton(
+            id: illust.user.id,
+            followed: userState.isFollow || (illust.user.isFollowed ?? false),
+            onPressed: () async {
+              await ref.read(userProvider.notifier).follow();
+              illust.user.isFollowed = ref.read(userProvider).isFollow;
+            },
+            onConfirm: (follow, restrict) {
+              ref
+                  .read(userProvider.notifier)
+                  .followWithRestrict(follow, restrict);
+              illust.user.isFollowed = ref.read(userProvider).isFollow;
+            },
+          ),
+          SizedBox(width: 12),
+        ],
+      ),
     );
   }
 

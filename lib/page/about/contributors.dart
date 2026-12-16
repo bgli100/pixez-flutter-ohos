@@ -6,9 +6,11 @@ import 'package:material_ui/material_ui.dart' as material;
 import 'package:flutter/widgets.dart';
 import 'package:pixez/component/pixiv_image.dart' as material;
 import 'package:pixez/constants.dart';
-import 'package:pixez/main.dart';
+import 'package:pixez/er/app_container.dart';
 import 'package:pixez/models/recommend.dart';
 import 'package:pixez/network/api_client.dart';
+import 'package:pixez/store/account_store.dart';
+import 'package:pixez/store/user_setting.dart';
 
 /// Safe Mode (?
 final bool _safeMode = Platform.isIOS || Constants.isGooglePlay;
@@ -25,7 +27,7 @@ List<Contributor> contributors = [
     '🌍',
     onPressed: (context) async {
       //Tragic Life:輪播凱留TAG 10000+收藏的圖
-      if (accountStore.now == null) return;
+      if (appContainer.read(accountStoreProvider).now == null) return;
       if (Platform.isIOS) return;
 
       final response = await apiClient.getSearchIllust(
@@ -33,7 +35,8 @@ List<Contributor> contributors = [
       );
       Recommend recommend = Recommend.fromJson(response.data);
       if (recommend.illusts.isEmpty) return;
-      final targetIllusts = _safeMode || userSetting.hIsNotAllow
+      final targetIllusts =
+          _safeMode || appContainer.read(userSettingProvider).hIsNotAllow
           ? recommend.illusts
                 .where((element) => !element.tags.any((i) => i.name == "R-18"))
                 .toList()
@@ -69,9 +72,9 @@ List<Contributor> contributors = [
     '🌍',
     onPressed: (context) async {
       //XIAN:随机加载一张色图
-      if (accountStore.now == null) return;
+      if (appContainer.read(accountStoreProvider).now == null) return;
       if (_safeMode) return;
-      if (userSetting.hIsNotAllow) {
+      if (appContainer.read(userSettingProvider).hIsNotAllow) {
         _showBottomSheet(
           context: context,
           builder: (context) {

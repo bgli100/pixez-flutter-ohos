@@ -2,7 +2,6 @@ import 'package:easy_refresh/easy_refresh.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/null_hero.dart';
 import 'package:pixez/component/pixez_default_header.dart';
@@ -10,12 +9,12 @@ import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/component/star_icon.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/main.dart';
 import 'package:pixez/models/illust.dart';
 import 'package:pixez/page/picture/illust_lighting_page.dart';
 import 'package:pixez/page/picture/illust_store.dart';
 import 'package:pixez/page/series/illust_series_notifier.dart';
 import 'package:pixez/page/user/users_page.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:waterfall_flow/waterfall_flow.dart';
 
@@ -183,17 +182,15 @@ class _IllustSeriesPageState extends ConsumerState<IllustSeriesPage> {
                                 if (watchListAdded) {
                                   ref
                                       .read(
-                                        illustSeriesStoreProvider(
-                                          widget.id,
-                                        ).notifier,
+                                        illustSeriesStoreProvider(widget.id)
+                                            .notifier,
                                       )
                                       .removeWatchlist();
                                 } else {
                                   ref
                                       .read(
-                                        illustSeriesStoreProvider(
-                                          widget.id,
-                                        ).notifier,
+                                        illustSeriesStoreProvider(widget.id)
+                                            .notifier,
                                       )
                                       .addWatchlist();
                                 }
@@ -263,8 +260,8 @@ class _IllustSeriesPageState extends ConsumerState<IllustSeriesPage> {
     );
   }
 
-  Widget _buildItem(IllustStore illust) {
-    return IllustSeriesItem(illust: illust);
+  Widget _buildItem(Illusts illust) {
+    return IllustSeriesItem(illusts: illust);
   }
 
   Widget _buildErrorContent(BuildContext context, String errorMessage) {
@@ -294,26 +291,28 @@ class _IllustSeriesPageState extends ConsumerState<IllustSeriesPage> {
 }
 
 class IllustSeriesItem extends StatefulHookConsumerWidget {
-  final IllustStore illust;
-  const IllustSeriesItem({super.key, required this.illust});
+  final Illusts illusts;
+  const IllustSeriesItem({super.key, required this.illusts});
 
   @override
   ConsumerState<ConsumerStatefulWidget> createState() => _State();
 }
 
 class _State extends ConsumerState<IllustSeriesItem> {
-  late IllustStore illustStore = widget.illust;
-  late Illusts illust = illustStore.illusts!;
+  late Illusts illust = widget.illusts;
 
   @override
   Widget build(BuildContext context) {
+    final starState = ref.watch(
+      illustStoreProvider(illust.id, illust).select((e) => e.state),
+    );
     return GestureDetector(
       onTap: () {
         Leader.push(
           context,
           IllustLightingPage(
             id: illust.id,
-            store: IllustStore(illust.id, illust),
+            illusts: illust,
             heroString: "illust_series_${illust.id}",
           ),
         );
@@ -372,17 +371,16 @@ class _State extends ConsumerState<IllustSeriesItem> {
                 ),
                 GestureDetector(
                   onTap: () async {
-                    illustStore.star(
-                      restrict: userSetting.defaultPrivateLike
-                          ? "private"
-                          : "public",
-                    );
+                    ref
+                        .read(illustStoreProvider(illust.id, illust).notifier)
+                        .star(
+                          restrict:
+                              ref.read(userSettingProvider).defaultPrivateLike
+                              ? "private"
+                              : "public",
+                        );
                   },
-                  child: Observer(
-                    builder: (context) {
-                      return StarIcon(state: illustStore.state);
-                    },
-                  ),
+                  child: StarIcon(state: starState),
                 ),
               ],
             ),

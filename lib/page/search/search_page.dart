@@ -16,8 +16,9 @@
 
 import 'dart:async';
 import 'dart:math';
+
 import 'package:material_ui/material_ui.dart' hide SearchBar;
-import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pixez/component/pixiv_image.dart';
 import 'package:pixez/er/leader.dart';
 import 'package:pixez/i18n.dart';
@@ -30,19 +31,22 @@ import 'package:pixez/page/search/search_bar.dart';
 import 'package:pixez/page/search/suggest/search_suggestion_page.dart';
 import 'package:pixez/page/search/trend_tags_store.dart';
 import 'package:pixez/page/webview/saucenao_webview_page.dart';
+import 'package:pixez/store/account_store.dart';
+import 'package:pixez/store/tag_history_store.dart';
+import 'package:pixez/store/top_store.dart';
+import 'package:pixez/store/user_setting.dart';
 import 'package:pixez/utils/haptic_util.dart';
 
-class SearchPage extends StatefulWidget {
+class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({Key? key}) : super(key: key);
 
   @override
   _SearchPageState createState() => _SearchPageState();
 }
 
-class _SearchPageState extends State<SearchPage>
+class _SearchPageState extends ConsumerState<SearchPage>
     with TickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   String editString = "";
-  late TrendTagsStore _trendTagsStore;
   late AnimationController _animationController;
   late Animation<double> animation;
   late StreamSubscription<String> _topSubscription;
@@ -61,12 +65,11 @@ class _SearchPageState extends State<SearchPage>
     );
     animation = Tween(begin: 0.0, end: 0.25).animate(_animationController);
 
-    _trendTagsStore = TrendTagsStore();
     _tabController = TabController(length: 3, vsync: this);
     super.initState();
-    tagHistoryStore.fetch();
-    _trendTagsStore.fetch();
-    _topSubscription = topStore.topStream.listen((event) {
+    ref.read(tagHistoryStoreProvider.notifier).fetch();
+    ref.read(trendTagsStoreProvider.notifier).fetch();
+    _topSubscription = ref.read(topStoreProvider).topStream.listen((event) {
       if (event == "400") {
         _openSearch();
       }
@@ -118,77 +121,88 @@ class _SearchPageState extends State<SearchPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final account = ref.watch(accountStoreProvider).now;
+    final trendTagsState = ref.watch(trendTagsStoreProvider);
+    final tagHistoryState = ref.watch(tagHistoryStoreProvider);
     return LayoutBuilder(
       builder: (context, snapshot) {
-        return Observer(
-          builder: (_) {
-            if (accountStore.now != null)
-              return NestedScrollView(
-                body: _buildContent(context, snapshot),
-                headerSliverBuilder:
-                    (BuildContext context, bool innerBoxIsScrolled) {
-                      return [
-                        SliverToBoxAdapter(
-                          child: Container(
-                            height: MediaQuery.of(context).padding.top,
-                          ),
-                        ),
-                        SliverToBoxAdapter(
-                          child: SearchBar(
-                            onSaucenao: () {
-                              if (userSetting.useSaunceNaoWebview) {
-                                Leader.push(context, SauncenaoWebview());
-                              } else {
-                                SauceNaoModal.show(context);
-                              }
-                            },
-                          ),
-                        ),
-                      ];
-                    },
-              );
-            return Column(
-              children: <Widget>[
-                AppBar(
-                  automaticallyImplyLeading: false,
-                  title: Text(
-                    I18n.of(context).search,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  actions: <Widget>[
-                    IconButton(
-                      icon: Icon(Icons.search),
-                      onPressed: () {
-                        Navigator.of(context, rootNavigator: true).push(
-                          MaterialPageRoute(
-                            builder: (context) => SearchSuggestionPage(),
-                          ),
-                        );
-                      },
+        if (account != null)
+          return NestedScrollView(
+            body: _buildContent(
+              context,
+              snapshot,
+              tagHistoryState,
+              trendTagsState,
+            ),
+            headerSliverBuilder:
+                (BuildContext context, bool innerBoxIsScrolled) {
+                  return [
+                    SliverToBoxAdapter(
+                      child: Container(
+                        height: MediaQuery.of(context).padding.top,
+                      ),
                     ),
-                  ],
+                    SliverToBoxAdapter(
+                      child: SearchBar(
+                        onSaucenao: () {
+                          if (ref
+                              .read(userSettingProvider)
+                              .useSaunceNaoWebview) {
+                            Leader.push(context, SauncenaoWebview());
+                          } else {
+                            SauceNaoModal.show(context);
+                          }
+                        },
+                      ),
+                    ),
+                  ];
+                },
+          );
+        return Column(
+          children: <Widget>[
+            AppBar(
+              automaticallyImplyLeading: false,
+              title: Text(
+                I18n.of(context).search,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              actions: <Widget>[
+                IconButton(
+                  icon: Icon(Icons.search),
+                  onPressed: () {
+                    Navigator.of(context, rootNavigator: true).push(
+                      MaterialPageRoute(
+                        builder: (context) => SearchSuggestionPage(),
+                      ),
+                    );
+                  },
                 ),
               ],
-            );
-          },
+            ),
+          ],
         );
       },
     );
   }
 
-  Widget _buildContent(BuildContext context, BoxConstraints snapshot) {
+  Widget _buildContent(
+    BuildContext context,
+    BoxConstraints snapshot,
+    TagHistoryState tagHistoryState,
+    TrendTagsState trendTagsState,
+  ) {
     final rowCount = max(3, (snapshot.maxWidth / 200).floor());
     return RefreshIndicator(
       onRefresh: () {
-        return _trendTagsStore.fetch();
+        return ref.read(trendTagsStoreProvider.notifier).fetch();
       },
       child: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(child: _buildFirstRow(context)),
           SliverToBoxAdapter(
-            child: Observer(
+            child: Builder(
               builder: (context) {
-                if (tagHistoryStore.tags
+                if (tagHistoryState.tags
                     .where(
                       (element) => element.type == null || element.type == 0,
                     )
@@ -203,9 +217,10 @@ class _SearchPageState extends State<SearchPage>
                           I18n.of(context).history,
                           style: TextStyle(
                             fontSize: 16.0,
-                            color: Theme.of(
-                              context,
-                            ).textTheme.headlineSmall!.color,
+                            color: Theme.of(context)
+                                .textTheme
+                                .headlineSmall!
+                                .color,
                           ),
                         ),
                       ],
@@ -219,10 +234,10 @@ class _SearchPageState extends State<SearchPage>
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: 8),
             sliver: SliverToBoxAdapter(
-              child: Observer(
+              child: Builder(
                 builder: (BuildContext context) {
-                  if (tagHistoryStore.tags.isNotEmpty) {
-                    final targetTags = tagHistoryStore.tags
+                  if (tagHistoryState.tags.isNotEmpty) {
+                    final targetTags = tagHistoryState.tags
                         .where(
                           (element) =>
                               element.type == null || element.type == 0,
@@ -281,9 +296,9 @@ class _SearchPageState extends State<SearchPage>
             ),
           ),
           SliverToBoxAdapter(
-            child: Observer(
+            child: Builder(
               builder: (context) {
-                if (tagHistoryStore.tags
+                if (tagHistoryState.tags
                     .where(
                       (element) => element.type == null || element.type == 0,
                     )
@@ -305,7 +320,9 @@ class _SearchPageState extends State<SearchPage>
                               ),
                               TextButton(
                                 onPressed: () {
-                                  tagHistoryStore.deleteAll();
+                                  ref
+                                      .read(tagHistoryStoreProvider.notifier)
+                                      .deleteAll();
                                   Navigator.of(context).pop();
                                 },
                                 child: Text(I18n.of(context).ok),
@@ -325,17 +342,19 @@ class _SearchPageState extends State<SearchPage>
                             Icon(
                               Icons.delete_outline,
                               size: 18.0,
-                              color: Theme.of(
-                                context,
-                              ).textTheme.bodySmall!.color,
+                              color: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall!
+                                  .color,
                             ),
                             Text(
                               I18n.of(context).clear_search_tag_history,
                               style: Theme.of(context).textTheme.bodyMedium!
                                   .copyWith(
-                                    color: Theme.of(
-                                      context,
-                                    ).textTheme.bodySmall!.color,
+                                    color: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall!
+                                        .color,
                                   ),
                             ),
                           ],
@@ -359,12 +378,12 @@ class _SearchPageState extends State<SearchPage>
               ),
             ),
           ),
-          if (_trendTagsStore.visibleTrendTags.isNotEmpty)
+          if (trendTagsState.visibleTrendTags.isNotEmpty)
             SliverPadding(
               padding: EdgeInsets.all(8.0),
               sliver: SliverGrid(
                 delegate: SliverChildBuilderDelegate((context, index) {
-                  final tags = _trendTagsStore.visibleTrendTags;
+                  final tags = trendTagsState.visibleTrendTags;
                   return GestureDetector(
                     onTap: () {
                       Navigator.of(context, rootNavigator: true).push(
@@ -436,7 +455,7 @@ class _SearchPageState extends State<SearchPage>
                       ),
                     ),
                   );
-                }, childCount: _trendTagsStore.visibleTrendTags.length),
+                }, childCount: trendTagsState.visibleTrendTags.length),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: rowCount,
                 ),
@@ -466,7 +485,7 @@ class _SearchPageState extends State<SearchPage>
               actions: [
                 TextButton(
                   onPressed: () {
-                    tagHistoryStore.delete(f.id!);
+                    ref.read(tagHistoryStoreProvider.notifier).delete(f.id!);
                     Navigator.of(context).pop();
                   },
                   child: Text(I18n.of(context).ok),

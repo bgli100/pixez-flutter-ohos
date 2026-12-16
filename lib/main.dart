@@ -17,57 +17,35 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoPageTransitionsBuilder;
 import 'package:dynamic_color/dynamic_color.dart';
-import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:flutter/material.dart' as legacy_material show ColorScheme;
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:mobx/mobx.dart' show ReactionDisposer, reaction;
-import 'package:path_provider/path_provider.dart';
-import 'package:pixez/constants.dart';
-import 'package:pixez/er/fetcher.dart';
-import 'package:pixez/er/hoster.dart';
+import 'package:pixez/er/app_container.dart';
+import 'package:pixez/er/illust_cacher.dart';
 import 'package:pixez/harmony_adapt/harmony_channel.dart';
 import 'package:pixez/harmony_adapt/hds_controller.dart';
 import 'package:pixez/harmony_adapt/shell_bars_observer.dart';
-import 'package:pixez/network/onezero_client.dart';
-import 'package:pixez/er/illust_cacher.dart';
 import 'package:pixez/i18n.dart';
-import 'package:pixez/page/novel/history/novel_history_store.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:pixez/page/splash/splash_page.dart';
-import 'package:pixez/page/splash/splash_store.dart';
-import 'package:pixez/paths_plugin.dart';
-import 'package:pixez/single_instance_plugin.dart';
-import 'package:pixez/src/generated/i18n/app_localizations.dart';
 import 'package:pixez/store/account_store.dart';
 import 'package:pixez/store/book_tag_store.dart';
-import 'package:pixez/store/fullscreen_store.dart';
 import 'package:pixez/store/mute_store.dart';
-import 'package:pixez/store/save_store.dart';
-import 'package:pixez/store/tag_history_store.dart';
 import 'package:pixez/store/top_store.dart';
 import 'package:pixez/store/user_setting.dart';
-import 'package:pixez/win32_plugin.dart';
+import 'package:pixez/src/generated/i18n/app_localizations.dart';
+import 'package:pixez_paths/pixez_paths.dart';
+import 'package:pixez/single_instance_plugin.dart';
+import 'package:pixez_win32/pixez_win32.dart';
 import 'package:rhttp/rhttp.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 final RouteObserver<ModalRoute<void>> routeObserver =
     RouteObserver<ModalRoute<void>>();
-final UserSetting userSetting = UserSetting();
-final SaveStore saveStore = SaveStore();
-final MuteStore muteStore = MuteStore();
-final AccountStore accountStore = AccountStore();
-final TagHistoryStore tagHistoryStore = TagHistoryStore();
-final NovelHistoryStore novelHistoryStore = NovelHistoryStore();
-final TopStore topStore = TopStore();
-final BookTagStore bookTagStore = BookTagStore();
-final SplashStore splashStore = SplashStore();
-final Fetcher fetcher = new Fetcher();
-final FullScreenStore fullScreenStore = FullScreenStore();
 
 /// 鸿蒙 HDS 沉浸光感导航栏：全局路由显隐观察者
 final ShellBarsObserver shellBarsObserver = ShellBarsObserver();
@@ -81,23 +59,41 @@ final HdsController hdsController = HdsController();
 double hdsBottomSpace() =>
     hdsController.useNativeTabs ? kHdsBarBottomPadding : 0.0;
 
+/// 鸿蒙 HDS：计算应用当前生效的明暗模式（'dark'/'light'/'system'），
+/// 供原生 HDS 底栏材质跟随应用主题而非系统主题。
+String _effectiveColorMode(ThemeMode mode) {
+  switch (mode) {
+    case ThemeMode.dark:
+      return 'dark';
+    case ThemeMode.light:
+      return 'light';
+    case ThemeMode.system:
+      return 'system';
+  }
+}
+
 main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
-  // useNativeTabs 异步就绪（hdsController.init 完成、原生底栏首次启用）后
-  // 重新同步底栏显隐：启动早期（如首次启动引导页）的隐藏指令可能早于底栏
-  // 创建而丢失，就绪后按当前页面状态补发，避免底栏先出现后隐藏。
+  // 鸿蒙 HDS：useNativeTabs 异步就绪（hdsController.init 完成、原生底栏首次启用）后
+  // 重新同步底栏显隐；登录/引导页隐藏锁释放后也补发一次。
   // （注：不能在 main.dart 顶层直接 addListener，会让导入方把 hdsController
   // 误解析为 Function 类型。）
   hdsController.addListener(shellBarsObserver.resync);
-  // 登录页/引导页退出、隐藏锁全部释放后重算一次显隐：锁期间所有"显示"
-  // 请求都被改写成隐藏，解锁本身不产生路由事件，不补发就会一直没底栏。
   HarmonyChannel.onLockReleased = shellBarsObserver.resync;
   await Rhttp.init();
   await MmapCache.init();
+  // 鸿蒙 HDS：监听应用主题模式变化，同步到原生底栏明暗材质（替代原 mobx reaction）
+  appContainer.listen(
+    userSettingProvider.select((s) => s.themeMode),
+    (_, next) => hdsController.syncColorMode(_effectiveColorMode(next)),
+    fireImmediately: true,
+  );
 
   if (Platform.isWindows || Platform.isLinux) {
+    // sqflite ffi init
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
+
     final dbPath = await getApplicationSupportDirectory();
     await Paths.setApplicationSupportDirectory(dbPath.path);
     if (Platform.isWindows) {
@@ -109,11 +105,15 @@ main(List<String> args) async {
     // Android 和 iOS 应用本身就是单例程序，无需额外操作
     SingleInstancePlugin.initialize();
   }
-
-  runApp(ProviderScope(child: MyApp(arguments: args)));
+  runApp(
+    UncontrolledProviderScope(
+      container: appContainer,
+      child: MyApp(arguments: args),
+    ),
+  );
 }
 
-class MyApp extends StatefulWidget {
+class MyApp extends ConsumerStatefulWidget {
   final List<String> arguments;
 
   const MyApp({super.key, required this.arguments});
@@ -121,8 +121,18 @@ class MyApp extends StatefulWidget {
   _MyAppState createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   AppLifecycleState? _appState;
+
+  @override
+  void didChangePlatformBrightness() {
+    // ThemeMode.system 时跟随系统明暗切换，同步 HDS 底栏材质
+    if (Platform.isOhos &&
+        ref.read(userSettingProvider).themeMode == ThemeMode.system) {
+      hdsController.syncColorMode('system');
+    }
+    super.didChangePlatformBrightness();
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -135,73 +145,33 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    saveStore.dispose();
-    topStore.dispose();
-    fetcher.stop();
-    subscription.cancel();
-    _colorModeReaction?.call();
-    _colorModeReaction = null;
-    _platformBrightnessReaction?.call();
-    _platformBrightnessReaction = null;
-    if (Platform.isIOS) WidgetsBinding.instance.removeObserver(this);
+    fetcherSubscription.cancel();
+    if (Platform.isIOS || Platform.isOhos) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
     super.dispose();
   }
 
-  late StreamSubscription<String> subscription;
-  ReactionDisposer? _colorModeReaction;
-  ReactionDisposer? _platformBrightnessReaction;
-
-  /// 鸿蒙 HDS：计算应用当前生效的明暗模式（'dark'/'light'/'system'），
-  /// 供原生 HDS 底栏材质跟随应用主题而非系统主题。
-  String _effectiveColorMode() {
-    switch (userSetting.themeMode) {
-      case ThemeMode.dark:
-        return 'dark';
-      case ThemeMode.light:
-        return 'light';
-      case ThemeMode.system:
-      default:
-        // 跟随系统：原生侧用 COLOR_MODE_NOT_SET 让底栏自动跟随系统
-        return 'system';
-    }
-  }
-
-  /// 同步应用明暗模式到原生 HDS 底栏（跟随应用主题而非系统主题）
-  void _syncColorModeToNative() {
-    hdsController.syncColorMode(_effectiveColorMode());
-  }
+  late StreamSubscription<String> fetcherSubscription;
 
   @override
   void initState() {
-    subscription = topStore.topStream.listen((event) {
+    fetcherSubscription = ref.read(topStoreProvider).topStream.listen((event) {
       if (event == "main") {
         setState(() {});
       }
     });
-    userSetting.askInit();
-    userSetting.init();
-    accountStore.fetch();
-    bookTagStore.init();
-    muteStore.init();
+    Future.microtask(() {
+      ref.read(userSettingProvider.notifier).askInit();
+      ref.read(userSettingProvider.notifier).init();
+      ref.read(accountStoreProvider.notifier).fetch();
+      ref.read(bookTagStoreProvider.notifier).init();
+      ref.read(muteStoreProvider.notifier).init();
+    });
 
     super.initState();
-    if (Platform.isIOS) WidgetsBinding.instance.addObserver(this);
-    // 鸿蒙 HDS：监听应用主题模式变化，同步到原生底栏明暗材质
-    if (Platform.isOhos) {
-      _colorModeReaction = reaction(
-        (_) => userSetting.themeMode,
-        (_) => _syncColorModeToNative(),
-        fireImmediately: true,
-      );
-      // ThemeMode.system 时跟随系统明暗切换，也需同步
-      _platformBrightnessReaction = reaction(
-        (_) => SchedulerBinding.instance.platformDispatcher.platformBrightness,
-        (_) {
-          if (userSetting.themeMode == ThemeMode.system) {
-            _syncColorModeToNative();
-          }
-        },
-      );
+    if (Platform.isIOS || Platform.isOhos) {
+      WidgetsBinding.instance.addObserver(this);
     }
     Future.delayed(Duration.zero, () {
       SingleInstancePlugin.argsParser(widget.arguments);
@@ -210,10 +180,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return _buildMaterial(context);
+    final userSetting = ref.watch(userSettingProvider);
+    return _buildMaterial(context, userSetting);
   }
 
-  Widget _buildMaterial(BuildContext context) {
+  Widget _buildMaterial(BuildContext context, UserSettingState userSetting) {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(
@@ -225,136 +196,111 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     );
     final botToastBuilder = BotToastInit();
     return DynamicColorBuilder(
-      builder:
-          (
-            legacy_material.ColorScheme? lightDynamic,
-            legacy_material.ColorScheme? darkDynamic,
-          ) {
-            return Observer(
-              builder: (context) {
-                ColorScheme lightColorScheme;
-                ColorScheme darkColorScheme;
-                if (userSetting.useDynamicColor &&
-                    lightDynamic != null &&
-                    darkDynamic != null) {
-                  lightColorScheme = _colorSchemeFromLegacy(
-                    lightDynamic.harmonized(),
-                  );
-                  darkColorScheme = _colorSchemeFromLegacy(
-                    darkDynamic.harmonized(),
-                  );
-                } else {
-                  Color primary = userSetting.seedColor;
-                  lightColorScheme = ColorScheme.fromSeed(seedColor: primary);
-                  darkColorScheme = ColorScheme.fromSeed(
-                    seedColor: primary,
-                    brightness: Brightness.dark,
-                  );
-                }
-                final brightness = SchedulerBinding
-                    .instance
-                    .platformDispatcher
-                    .platformBrightness;
-                if (userSetting.themeInitState != 1) {
-                  return Container(
-                    color: brightness == Brightness.dark
-                        ? Colors.black
-                        : Colors.white,
-                    child: Center(
-                      child: Material(child: CircularProgressIndicator()),
-                    ),
-                  );
-                }
-                return MaterialApp(
-                  navigatorObservers: [
-                    BotToastNavigatorObserver(),
-                    routeObserver,
-                    shellBarsObserver,
-                  ],
-                  locale: userSetting.locale,
-                  home: Builder(
-                    builder: (context) {
-                      return AnnotatedRegion<SystemUiOverlayStyle>(
-                        value: SystemUiOverlayStyle(
-                          systemNavigationBarColor: Colors.transparent,
-                          systemNavigationBarDividerColor: Colors.transparent,
-                          systemNavigationBarContrastEnforced: false,
-                          statusBarColor: Colors.transparent,
-                        ),
-                        child: SplashPage(),
-                      );
-                    },
-                  ),
-                  title: 'PixEz',
-                  builder: (context, child) {
-                    if (Platform.isIOS)
-                      child = _buildMaskBuilder(context, child);
-                    child = botToastBuilder(context, child);
-                    I18n.context = context;
-                    return child;
-                  },
-                  themeMode: userSetting.themeMode,
-                  theme: ThemeData(
-                    brightness: Brightness.light,
-                    useMaterial3: true,
-                    fontFamily: userSetting.useBundledFont
-                        ? 'HarmonyOS_Sans'
-                        : null,
-                    primaryColor: lightColorScheme.primary,
-                    colorScheme: lightColorScheme,
-                    scaffoldBackgroundColor: lightColorScheme.surface,
-                    cardColor: lightColorScheme.surfaceContainer,
-                    chipTheme: ChipThemeData(
-                      backgroundColor: lightColorScheme.surface,
-                    ),
-                    canvasColor: lightColorScheme.surfaceContainer,
-                    dialogTheme: DialogThemeData(
-                      backgroundColor: lightColorScheme.surfaceContainer,
-                    ),
-                    pageTransitionsTheme: PageTransitionsTheme(
-                      builders: {
-                        TargetPlatform.android: ZoomPageTransitionsBuilder(),
-                        TargetPlatform.ohos: ZoomPageTransitionsBuilder(),
-                        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-                      },
-                    ),
-                  ),
-                  darkTheme: ThemeData(
-                    brightness: Brightness.dark,
-                    useMaterial3: true,
-                    fontFamily: userSetting.useBundledFont
-                        ? 'HarmonyOS_Sans'
-                        : null,
-                    scaffoldBackgroundColor: userSetting.isAMOLED
-                        ? Colors.black
-                        : null,
-                    pageTransitionsTheme: PageTransitionsTheme(
-                      builders: {
-                        TargetPlatform.android: ZoomPageTransitionsBuilder(),
-                        TargetPlatform.ohos: ZoomPageTransitionsBuilder(),
-                        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-                      },
-                    ),
-                    // tabBarTheme: TabBarTheme(dividerColor: Colors.transparent),
-                    tabBarTheme: TabBarThemeData(
-                      dividerColor: Colors.transparent,
-                    ),
-                    colorScheme: darkColorScheme,
-                  ),
-                  localizationsDelegates: [
-                    AppLocalizations.delegate,
-                    ...GlobalMaterialLocalizations.delegates,
-                  ],
-                  supportedLocales: AppLocalizations.supportedLocales,
-                );
-              },
-            );
+      builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
+        ColorScheme lightColorScheme;
+        ColorScheme darkColorScheme;
+        if (userSetting.useDynamicColor &&
+            lightDynamic != null &&
+            darkDynamic != null) {
+          lightColorScheme = lightDynamic.harmonized();
+          darkColorScheme = darkDynamic.harmonized();
+        } else {
+          Color primary = userSetting.seedColor;
+          lightColorScheme = ColorScheme.fromSeed(seedColor: primary);
+          darkColorScheme = ColorScheme.fromSeed(
+            seedColor: primary,
+            brightness: Brightness.dark,
+          );
+        }
+        final brightness =
+            SchedulerBinding.instance.platformDispatcher.platformBrightness;
+        if (userSetting.themeInitState != 1) {
+          return Container(
+            color: brightness == Brightness.dark ? Colors.black : Colors.white,
+            child: Center(child: Material(child: CircularProgressIndicator())),
+          );
+        }
+        return MaterialApp(
+          navigatorObservers: [
+            BotToastNavigatorObserver(),
+            routeObserver,
+            shellBarsObserver,
+          ],
+          locale: userSetting.locale,
+          home: Builder(
+            builder: (context) {
+              return AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle(
+                  systemNavigationBarColor: Colors.transparent,
+                  systemNavigationBarDividerColor: Colors.transparent,
+                  systemNavigationBarContrastEnforced: false,
+                  statusBarColor: Colors.transparent,
+                ),
+                child: SplashPage(),
+              );
+            },
+          ),
+          title: 'PixEz',
+          builder: (context, child) {
+            if (Platform.isIOS) child = _buildMaskBuilder(context, child);
+            child = botToastBuilder(context, child);
+            I18n.context = context;
+            return child;
           },
+          themeMode: userSetting.themeMode,
+          theme: ThemeData(
+            brightness: Brightness.light,
+            useMaterial3: true,
+            fontFamily: userSetting.useBundledFont
+                ? 'HarmonyOS_Sans'
+                : null,
+            primaryColor: lightColorScheme.primary,
+            colorScheme: lightColorScheme,
+            scaffoldBackgroundColor: lightColorScheme.surface,
+            cardColor: lightColorScheme.surfaceContainer,
+            chipTheme: ChipThemeData(backgroundColor: lightColorScheme.surface),
+            canvasColor: lightColorScheme.surfaceContainer,
+            dialogTheme: DialogThemeData(
+              backgroundColor: lightColorScheme.surfaceContainer,
+            ),
+            pageTransitionsTheme: PageTransitionsTheme(
+              builders: {
+                TargetPlatform.android: ZoomPageTransitionsBuilder(),
+                TargetPlatform.ohos: ZoomPageTransitionsBuilder(),
+                TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+              },
+            ),
+          ),
+          darkTheme: ThemeData(
+            brightness: Brightness.dark,
+            useMaterial3: true,
+            fontFamily: userSetting.useBundledFont
+                ? 'HarmonyOS_Sans'
+                : null,
+            scaffoldBackgroundColor: userSetting.isAMOLED ? Colors.black : null,
+            pageTransitionsTheme: PageTransitionsTheme(
+              builders: {
+                TargetPlatform.android: ZoomPageTransitionsBuilder(),
+                TargetPlatform.ohos: ZoomPageTransitionsBuilder(),
+                TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+              },
+            ),
+            // tabBarTheme: TabBarTheme(dividerColor: Colors.transparent),
+            tabBarTheme: TabBarThemeData(dividerColor: Colors.transparent),
+            colorScheme: darkColorScheme,
+          ),
+          localizationsDelegates: [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+        );
+      },
     );
   }
 
   Widget? _buildMaskBuilder(BuildContext context, Widget? widget) {
-    if (!userSetting.nsfwMask) return widget;
+    if (!ref.read(userSettingProvider).nsfwMask) return widget;
     final needShowMask = _appState == AppLifecycleState.inactive;
     return Stack(
       children: [
@@ -372,43 +318,4 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       ],
     );
   }
-}
-
-ColorScheme _colorSchemeFromLegacy(legacy_material.ColorScheme scheme) {
-  return ColorScheme.fromSeed(
-    seedColor: scheme.primary,
-    brightness: scheme.brightness,
-    primary: scheme.primary,
-    onPrimary: scheme.onPrimary,
-    primaryContainer: scheme.primaryContainer,
-    onPrimaryContainer: scheme.onPrimaryContainer,
-    secondary: scheme.secondary,
-    onSecondary: scheme.onSecondary,
-    secondaryContainer: scheme.secondaryContainer,
-    onSecondaryContainer: scheme.onSecondaryContainer,
-    tertiary: scheme.tertiary,
-    onTertiary: scheme.onTertiary,
-    tertiaryContainer: scheme.tertiaryContainer,
-    onTertiaryContainer: scheme.onTertiaryContainer,
-    error: scheme.error,
-    onError: scheme.onError,
-    errorContainer: scheme.errorContainer,
-    onErrorContainer: scheme.onErrorContainer,
-    surface: scheme.surface,
-    onSurface: scheme.onSurface,
-    surfaceContainerLowest: scheme.surfaceContainerLowest,
-    surfaceContainerLow: scheme.surfaceContainerLow,
-    surfaceContainer: scheme.surfaceContainer,
-    surfaceContainerHigh: scheme.surfaceContainerHigh,
-    surfaceContainerHighest: scheme.surfaceContainerHighest,
-    onSurfaceVariant: scheme.onSurfaceVariant,
-    outline: scheme.outline,
-    outlineVariant: scheme.outlineVariant,
-    shadow: scheme.shadow,
-    scrim: scheme.scrim,
-    inverseSurface: scheme.inverseSurface,
-    onInverseSurface: scheme.onInverseSurface,
-    inversePrimary: scheme.inversePrimary,
-    surfaceTint: scheme.surfaceTint,
-  );
 }
