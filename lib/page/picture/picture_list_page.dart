@@ -60,10 +60,14 @@ class _PictureListPageState extends ConsumerState<PictureListPage>
   /// 防止底层页异步状态变化时抢占上层页面的胶囊）
   bool _covered = false;
 
+  /// 是否已订阅 routeObserver（在 didChangeDependencies 里订阅，避免 initState
+  /// 阶段访问 ModalRoute/InheritedWidget 的 debug 断言）
+  bool _routeSubscribed = false;
+
   /// 当前推送到原生的激活态（收藏态），用于避免重复推送相同内容
   bool? _miniBarActive;
 
-  /// 当前插画收藏状态监听（替代原 mobx reaction）：收藏状态变化时同步胶囊图标
+  /// 当前插画收藏状态监听：收藏状态变化时同步胶囊图标
   ProviderSubscription<bool>? _stateSubscription;
 
   @override
@@ -76,9 +80,20 @@ class _PictureListPageState extends ConsumerState<PictureListPage>
     // 为 false），由 _syncMiniBar 内部检查，未就绪时不会真正显示胶囊。
     // 订阅路由可见性：嵌套详情页弹出返回时（didPopNext）重新注册为顶层，
     // 恢复本页收藏状态与点击回调。
-    routeObserver.subscribe(this, ModalRoute.of(context)!);
     hdsController.addListener(_onHdsChanged);
     _bindStateListener();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_routeSubscribed) {
+      final route = ModalRoute.of(context);
+      if (route != null) {
+        _routeSubscribed = true;
+        routeObserver.subscribe(this, route);
+      }
+    }
   }
 
   /// useNativeTabs 异步就绪后回调：补发胶囊显示，无需等待翻页触发
@@ -113,7 +128,7 @@ class _PictureListPageState extends ConsumerState<PictureListPage>
 
   @override
   void dispose() {
-    routeObserver.unsubscribe(this);
+    if (_routeSubscribed) routeObserver.unsubscribe(this);
     hdsController.removeListener(_onHdsChanged);
     _stateSubscription?.close();
     if (_miniBarShown) {

@@ -83,7 +83,7 @@ main(List<String> args) async {
   HarmonyChannel.onLockReleased = shellBarsObserver.resync;
   await Rhttp.init();
   await MmapCache.init();
-  // 鸿蒙 HDS：监听应用主题模式变化，同步到原生底栏明暗材质（替代原 mobx reaction）
+  // 鸿蒙 HDS：监听应用主题模式变化，同步到原生底栏明暗材质
   appContainer.listen(
     userSettingProvider.select((s) => s.themeMode),
     (_, next) => hdsController.syncColorMode(_effectiveColorMode(next)),
