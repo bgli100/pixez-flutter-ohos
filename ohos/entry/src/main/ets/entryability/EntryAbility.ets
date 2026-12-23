@@ -13,6 +13,7 @@ const EVENT_TAB_QUICK_VIEW = 'EVENT_TAB_QUICK_VIEW';
 const EVENT_TAB_SEARCH = 'EVENT_TAB_SEARCH';
 const EVENT_TAB_MORE = 'EVENT_TAB_MORE';
 const EVENT_MINI_BAR_TAP = 'EVENT_MINI_BAR_TAP';
+const EVENT_MINI_BAR_LONG_PRESS = 'EVENT_MINI_BAR_LONG_PRESS';
 
 
 export default class EntryAbility extends FlutterAbility {
@@ -54,6 +55,10 @@ export default class EntryAbility extends FlutterAbility {
     this.context.eventHub.on(EVENT_MINI_BAR_TAP, () => {
       this.flutterChannel?.invokeMethod('miniBarTap', null);
     });
+    // 迷你胶囊长按（收藏分组选择）：与点击监听一样必须独立顶层注册
+    this.context.eventHub.on(EVENT_MINI_BAR_LONG_PRESS, () => {
+      this.flutterChannel?.invokeMethod('miniBarLongPress', null);
+    });
   }
 
   private initFontWeightListener(): void {
@@ -94,6 +99,5 @@ export default class EntryAbility extends FlutterAbility {
     super.onDestroy();
   }
 }
-
 
 

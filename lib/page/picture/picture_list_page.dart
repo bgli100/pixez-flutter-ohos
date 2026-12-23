@@ -178,6 +178,7 @@ class _PictureListPageState extends ConsumerState<PictureListPage>
         _onMiniBarTap,
         icon: 'favorite',
         active: isActive,
+        onLongPress: _onMiniBarLongPress,
       );
     } else {
       // 非顶层页面（被嵌套详情页覆盖）不推送内容，避免覆盖上层页面的状态
@@ -194,6 +195,33 @@ class _PictureListPageState extends ConsumerState<PictureListPage>
     // 插画尚未加载完成时 toggleIllustFavorite 会先拉取，避免 star() 对 null 抛错
     await toggleIllustFavorite(context, ref, illust.id, illusts: illust);
     // 收藏请求期间页面可能已退出，避免退出后重新显示胶囊
+    if (!mounted) return;
+    _syncMiniBar();
+  }
+
+  /// 当前详情是否为横屏布局（IllustRowPage；padMode: 0 跟随方向、1 竖屏、2 横屏），
+  /// 与 IllustLightingPage.build 的选择保持一致，用于匹配长按后的保存/关注语义。
+  bool _isRowDetailLayout() {
+    final padMode = ref.read(userSettingProvider).padMode;
+    if (padMode == 1) return false;
+    if (padMode == 2) return true;
+    final size = MediaQuery.of(context).size;
+    return size.width > size.height;
+  }
+
+  /// 迷你胶囊长按：打开收藏分组/标签选择页（与当前布局的详情 FAB 长按同逻辑）。
+  Future<void> _onMiniBarLongPress() async {
+    if (_popping || _covered || !mounted) return;
+    final illust = _currentIllust;
+    final vertical = !_isRowDetailLayout();
+    await showIllustBookMarkTag(
+      context,
+      ref,
+      illust.id,
+      illusts: illust,
+      saveAfterStar: vertical,
+      followAfterStar: vertical,
+    );
     if (!mounted) return;
     _syncMiniBar();
   }

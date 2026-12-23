@@ -18,6 +18,11 @@ const EVENT_TAB_MORE = 'EVENT_TAB_MORE';
 
 const EVENT_CHANGE_TAB = 'EVENT_CHANGE_TAB';
 const EVENT_MINI_BAR_TAP = 'EVENT_MINI_BAR_TAP';
+const EVENT_MINI_BAR_LONG_PRESS = 'EVENT_MINI_BAR_LONG_PRESS';
+
+// 迷你胶囊长按选收藏分组（与 Flutter 长按 500ms 对齐）；移动超过阈值取消长按
+const MINI_LONG_PRESS_MS = 500;
+const MINI_MOVE_TOLERANCE = 24;
 
 const NAV_UNSELECTED = $r('sys.color.comp_focused_primary');
 
@@ -72,6 +77,11 @@ struct Index {
   @StorageLink('miniBarActive') miniBarActive: boolean = false
   private miniController: HdsTabsController = new HdsTabsController();
   private lastMiniTapTime: number = 0;
+  private miniTouchDownX: number = 0;
+  private miniTouchDownY: number = 0;
+  private miniLongPressTimer: number = -1;
+  private miniLongPressFired: boolean = false;
+  private miniTouchMoved: boolean = false;
 
   // 引擎的视口尺寸只跟随 XComponent surface 的 OnSurfaceChanged，而系统
   // 程序化改窗口（如全景多窗全屏走的 enableLandscapeMultiWindow）不会触发
@@ -268,6 +278,64 @@ struct Index {
     this.context.eventHub.emit(EVENT_MINI_BAR_TAP);
   }
 
+  cancelMiniLongPressTimer(): void {
+    if (this.miniLongPressTimer >= 0) {
+      clearTimeout(this.miniLongPressTimer);
+      this.miniLongPressTimer = -1;
+    }
+  }
+
+  /// 迷你胶囊手势（覆盖在 HdsTabs 上的透明层）：
+  /// HdsTabs 作为系统组件会吞掉触摸且不向上冒泡，既收不到父层 onTouch/gesture，
+  /// 自己也不暴露长按回调，所以由这层统一识别单击/长按：
+  /// - 单击 → miniBarTap（保持原有行为）
+  /// - 长按 ≥500ms（仅 favorite 收藏胶囊）→ miniBarLongPress（打开收藏分组选择）
+  /// 长按触发后本次触摸不再触发 tap；移动到胶囊外/取消则放弃长按。
+  onMiniBarTouch(event: TouchEvent): void {
+    if (!this.miniBarVisible) return;
+    if (event.type === TouchType.Down) {
+      const touch = event.touches[0];
+      this.miniTouchDownX = touch ? touch.x : 0;
+      this.miniTouchDownY = touch ? touch.y : 0;
+      this.miniLongPressFired = false;
+      this.miniTouchMoved = false;
+      this.cancelMiniLongPressTimer();
+      // 只有收藏胶囊需要长按选分组；返回/删除/关闭等胶囊长按保持无动作
+      if (this.miniBarIcon === 'favorite') {
+        this.miniLongPressTimer = setTimeout(() => {
+          this.miniLongPressTimer = -1;
+          if (!this.miniBarVisible || this.miniBarIcon !== 'favorite') return;
+          this.miniLongPressFired = true;
+          this.context.eventHub.emit(EVENT_MINI_BAR_LONG_PRESS);
+        }, MINI_LONG_PRESS_MS);
+      }
+    } else if (event.type === TouchType.Move) {
+      const touch = event.touches[0];
+      if (touch && !this.miniLongPressFired) {
+        const dx = touch.x - this.miniTouchDownX;
+        const dy = touch.y - this.miniTouchDownY;
+        if (dx * dx + dy * dy > MINI_MOVE_TOLERANCE * MINI_MOVE_TOLERANCE) {
+          this.miniTouchMoved = true;
+          this.cancelMiniLongPressTimer();
+        }
+      }
+    } else if (event.type === TouchType.Up) {
+      const fired = this.miniLongPressFired;
+      const moved = this.miniTouchMoved;
+      this.cancelMiniLongPressTimer();
+      this.miniLongPressFired = false;
+      this.miniTouchMoved = false;
+      // 长按已触发或手指滑出胶囊（视为取消）时不再当单击处理
+      if (!fired && !moved) {
+        this.emitMiniTap();
+      }
+    } else if (event.type === TouchType.Cancel) {
+      this.cancelMiniLongPressTimer();
+      this.miniLongPressFired = false;
+      this.miniTouchMoved = false;
+    }
+  }
+
   /// 迷你栏：用 HdsTabs 单页签做正圆形按钮（详情页收藏钮 / 小说模式返回钮）。
   /// 官方 tab 控件会正确消费触摸（不穿透到 Flutter 层，避免同时点到下层按钮），
   /// systemMaterialEffect 提供与主栏一致的沉浸光感材质。
@@ -335,6 +403,16 @@ struct Index {
       if (this.useNativeTabs) {
         Stack() {
           this.miniBarCapsule()
+          // 透明手势层：覆盖在 HdsTabs 之上统一识别单击/长按（见 onMiniBarTouch）
+          Stack() {
+          }
+          .width('100%')
+          .height('100%')
+          .backgroundColor(Color.Transparent)
+          .hitTestBehavior(HitTestMode.Block)
+          .onTouch((event: TouchEvent) => {
+            this.onMiniBarTouch(event);
+          })
         }
         .width(56)
         .height(56)
@@ -355,11 +433,6 @@ struct Index {
     return true
   }
 }
-
-
-
-
-
 
 
 

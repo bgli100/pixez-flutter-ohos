@@ -39,7 +39,6 @@ import 'package:pixez/page/picture/illust_detail_content.dart';
 import 'package:pixez/page/picture/illust_favorite_action.dart';
 import 'package:pixez/page/picture/illust_store.dart';
 import 'package:pixez/page/picture/picture_list_page.dart';
-import 'package:pixez/page/picture/tag_for_illust_page.dart';
 import 'package:pixez/page/picture/ugoira_loader.dart';
 import 'package:pixez/page/search/result_page.dart';
 import 'package:pixez/page/user/user_store.dart';
@@ -295,6 +294,7 @@ class _IllustRowPageState extends ConsumerState<IllustRowPage>
       icon: 'favorite',
       active: illustState.state != 0,
       onTap: _onMiniBarTap,
+      onLongPress: _showBookMarkTag,
       child: body,
     );
   }
@@ -1181,19 +1181,12 @@ class _IllustRowPageState extends ConsumerState<IllustRowPage>
   }
 
   Future<void> _showBookMarkTag() async {
-    HapticUtil.heavy();
-    final result = await Leader.pushWithScaffold(
+    await showIllustBookMarkTag(
       context,
-      TagForIllustPage(id: widget.id),
+      ref,
+      widget.id,
+      illusts: widget.illusts,
     );
-    if (result is Map) {
-      LPrinter.d(result);
-      String restrict = result['restrict'];
-      List<String>? tags = result['tags'];
-      ref
-          .read(illustStoreProvider(widget.id, widget.illusts).notifier)
-          .star(restrict: restrict, tags: tags, force: true);
-    }
   }
 
   @override

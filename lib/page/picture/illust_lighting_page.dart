@@ -45,7 +45,6 @@ import 'package:pixez/page/picture/illust_favorite_action.dart';
 import 'package:pixez/page/picture/illust_row_page.dart';
 import 'package:pixez/page/picture/illust_store.dart';
 import 'package:pixez/page/picture/picture_list_page.dart';
-import 'package:pixez/page/picture/tag_for_illust_page.dart';
 import 'package:pixez/page/picture/ugoira_loader.dart';
 import 'package:pixez/page/picture/user_follow_button.dart';
 import 'package:pixez/utils/haptic_util.dart';
@@ -287,6 +286,7 @@ class _IllustVerticalPageState extends ConsumerState<IllustVerticalPage>
       icon: 'favorite',
       active: illustState.state != 0,
       onTap: _onMiniBarTap,
+      onLongPress: _showBookMarkTag,
       child: body,
     );
   }
@@ -1385,28 +1385,14 @@ class _IllustVerticalPageState extends ConsumerState<IllustVerticalPage>
   }
 
   Future<void> _showBookMarkTag() async {
-    HapticUtil.heavy();
-    final result = await Leader.pushWithScaffold(
+    await showIllustBookMarkTag(
       context,
-      TagForIllustPage(id: widget.id),
+      ref,
+      widget.id,
+      illusts: widget.illusts,
+      saveAfterStar: true,
+      followAfterStar: true,
     );
-    if (result is Map) {
-      LPrinter.d(result);
-      String restrict = result['restrict'];
-      List<String>? tags = result['tags'];
-      final setting = ref.read(userSettingProvider);
-      final provider = illustStoreProvider(widget.id, widget.illusts);
-      final state = ref.read(provider);
-      if (setting.saveAfterStar && (state.state == 0)) {
-        ref.read(saveStoreProvider).saveImage(state.illusts!);
-      }
-      bool success = await ref
-          .read(provider.notifier)
-          .star(restrict: restrict, tags: tags, force: true);
-      if (success && setting.followAfterStar) {
-        await ref.read(provider.notifier).followAfterStar();
-      }
-    }
   }
 
   @override

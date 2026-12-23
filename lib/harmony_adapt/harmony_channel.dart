@@ -47,6 +47,9 @@ abstract class HarmonyChannel {
       case 'miniBarTap':
         onMiniBarTap?.call();
         break;
+      case 'miniBarLongPress':
+        onMiniBarLongPress?.call();
+        break;
       default:
         break;
     }
@@ -63,6 +66,11 @@ abstract class HarmonyChannel {
   /// 顶层弹出后自动恢复下一层（所有者栈）。
   static void Function()? get onMiniBarTap =>
       _miniBarOwners.isEmpty ? null : _miniBarOwners.last.callback;
+
+  /// 当前迷你胶囊长按回调：仅当顶层所有者提供长按回调时非空（收藏胶囊 → 选分组）。
+  /// 其他胶囊（返回/删除/关闭等）未注册长按回调，长按直接无动作，绝不回退成 tap。
+  static void Function()? get onMiniBarLongPress =>
+      _miniBarOwners.isEmpty ? null : _miniBarOwners.last.onLongPress;
 
   /// 主动向原生拉取设备信息（API 版本等），并缓存结果
   static Future<int?> getDeviceInfo() async {
@@ -192,10 +200,18 @@ abstract class HarmonyChannel {
     void Function() callback, {
     String icon = 'favorite',
     bool active = false,
+    void Function()? onLongPress,
   }) {
     if (!Platform.isOhos) return;
     unregisterMiniBar(callback);
-    _miniBarOwners.add(_MiniBarOwner(callback, icon: icon, active: active));
+    _miniBarOwners.add(
+      _MiniBarOwner(
+        callback,
+        icon: icon,
+        active: active,
+        onLongPress: onLongPress,
+      ),
+    );
     _pushMiniBarState();
   }
 
@@ -262,8 +278,14 @@ abstract class HarmonyChannel {
 /// 由 HarmonyChannel 的所有者栈持有，栈顶为当前胶囊的拥有页面。
 class _MiniBarOwner {
   final void Function() callback;
+  final void Function()? onLongPress;
   String icon;
   bool active;
 
-  _MiniBarOwner(this.callback, {this.icon = 'favorite', this.active = false});
+  _MiniBarOwner(
+    this.callback, {
+    this.icon = 'favorite',
+    this.active = false,
+    this.onLongPress,
+  });
 }

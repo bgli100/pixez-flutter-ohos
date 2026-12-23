@@ -37,6 +37,10 @@ class HdsMiniBarScope extends StatefulWidget {
   /// 胶囊点击回调（与原 Flutter 悬浮按钮的 onPressed 相同逻辑）
   final VoidCallback onTap;
 
+  /// 胶囊长按回调（收藏分组选择等；null = 长按无动作）。
+  /// 仅收藏胶囊会从原生收到长按事件。
+  final VoidCallback? onLongPress;
+
   final Widget child;
 
   const HdsMiniBarScope({
@@ -44,6 +48,7 @@ class HdsMiniBarScope extends StatefulWidget {
     required this.icon,
     this.active = false,
     required this.onTap,
+    this.onLongPress,
     required this.child,
   });
 
@@ -93,6 +98,7 @@ class _HdsMiniBarScopeState extends State<HdsMiniBarScope> with RouteAware {
       _handleTap,
       icon: widget.icon,
       active: widget.active,
+      onLongPress: _handleLongPress,
     );
   }
 
@@ -118,6 +124,9 @@ class _HdsMiniBarScopeState extends State<HdsMiniBarScope> with RouteAware {
   /// 稳定回调身份：始终指向本 State 的实例方法，
   /// 即使父级重建产生新的 [HdsMiniBarScope.onTap] 闭包也不影响注册/注销匹配。
   void _handleTap() => widget.onTap();
+
+  /// 长按回调同样用稳定实例方法转发（未提供 onLongPress 时为空操作）。
+  void _handleLongPress() => widget.onLongPress?.call();
 
   @override
   void didPushNext() => _unregister();
