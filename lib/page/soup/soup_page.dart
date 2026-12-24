@@ -77,7 +77,10 @@ class _SoupPageState extends ConsumerState<SoupPage> {
                     icon: Icon(Icons.share),
                     onPressed: () async {
                       var url = widget.spotlight!.articleUrl;
-                      await launchUrlString(url);
+                      await launchUrlString(
+                        url,
+                        mode: LaunchMode.externalApplication,
+                      );
                     },
                   ),
                 ],

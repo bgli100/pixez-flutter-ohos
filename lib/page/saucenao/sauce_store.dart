@@ -89,6 +89,7 @@ class SauceStore extends _$SauceStore {
                           onTap: () {
                             launchUrlString(
                               "https://developer.android.com/training/data-storage/shared/photopicker",
+                              mode: LaunchMode.externalApplication,
                             );
                           },
                         ),

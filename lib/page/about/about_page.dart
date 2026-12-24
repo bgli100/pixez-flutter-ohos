@@ -276,6 +276,7 @@ class _AboutPageState extends State<AboutPage> {
                               try {
                                 launchUrlString(
                                   'https://github.com/Notsfsssf/pixez-flutter',
+                                  mode: LaunchMode.externalApplication,
                                 );
                               } catch (e) {}
                             },
@@ -285,6 +286,7 @@ class _AboutPageState extends State<AboutPage> {
                                 try {
                                   launchUrlString(
                                     'https://github.com/Notsfsssf/pixez-flutter',
+                                    mode: LaunchMode.externalApplication,
                                   );
                                 } catch (e) {}
                               },
@@ -347,6 +349,7 @@ class _AboutPageState extends State<AboutPage> {
                             try {
                               launchUrlString(
                                 'https://github.com/bgli100/pixez-flutter-ohos',
+                                mode: LaunchMode.externalApplication,
                               );
                             } catch (e) {}
                           },
@@ -356,6 +359,7 @@ class _AboutPageState extends State<AboutPage> {
                               try {
                                 launchUrlString(
                                   'https://github.com/bgli100/pixez-flutter-ohos',
+                                  mode: LaunchMode.externalApplication,
                                 );
                               } catch (e) {}
                             },

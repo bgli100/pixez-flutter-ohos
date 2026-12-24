@@ -348,6 +348,7 @@ class _SauceNaoModalState extends ConsumerState<SauceNaoModal> {
                       onTap: () {
                         launchUrlString(
                           "https://developer.android.com/training/data-storage/shared/photopicker",
+                          mode: LaunchMode.externalApplication,
                         );
                       },
                     ),

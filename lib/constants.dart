@@ -18,7 +18,7 @@ import 'dart:io';
 
 class Constants {
   static const String no_h = 'assets/images/h_long.jpg';
-  static String tagName = "0.9.115.1";
+  static String tagName = "0.9.115.2";
   static const isGooglePlay = bool.fromEnvironment(
     "IS_GOOGLEPLAY",
     defaultValue: false,

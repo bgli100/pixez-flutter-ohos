@@ -112,7 +112,10 @@ class Leader {
         }
       } catch (e) {
         try {
-          launchUrlString(link.toString());
+          launchUrlString(
+            link.toString(),
+            mode: LaunchMode.externalApplication,
+          );
         } catch (e) {}
       }
       return true;

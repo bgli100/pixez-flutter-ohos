@@ -11,7 +11,10 @@ class CustomTabPlugin {
     if (Platform.isAndroid) {
       await _api.launch(url);
     } else {
-      await launchUrlString(url);
+      // 非 Android（含 OHOS）：url_launcher_ohos 的 platformDefault 会走
+      // 应用内 WebView 并要求配置 harmony_browser_page，本应用未配置 →
+      // 表现为“点不开”。与分叉旧 custom_tab_plugin 一致，用系统浏览器打开。
+      await launchUrlString(url, mode: LaunchMode.externalApplication);
     }
   }
 }
