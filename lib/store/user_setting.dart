@@ -587,8 +587,58 @@ class UserSetting extends _$UserSetting {
     return WelcomePageLegacyLayout.material;
   }
 
+  /// 兼容旧版 shared_preferences_ohos 遗留的 double 数据（#23 / #32）。
+  ///
+  /// 旧插件把 double 存成带前缀的字符串（前缀文本 + 数值，前缀为
+  /// "This is the prefix for a double." 的 base64）。升级后该值可能仍是 String，
+  /// 或经插件解码后对整数值（如 16.0）以 int 形式进入缓存，此时 prefs.getDouble
+  /// 会抛类型错误并中断 init()，导致其后的设置（尤其 save_format）停留在空字符串——表现为重启后
+  /// 保存格式空白、保存文件名变成 ".jpg" 而找不到图片。这里识别旧值并迁移回
+  /// 原生 double；识别不了则回退默认值，保证 init() 不再被单个旧值中断。
+  Future<double> _restoreDouble(String key, double fallback) async {
+    // 正常路径：原生 double 或不存在
+    try {
+      final value = prefs.getDouble(key);
+      if (value != null) return value;
+      return fallback;
+    } catch (_) {
+      // 类型不匹配：旧版遗留 String / 整数值被解码成 int
+    }
+    try {
+      final raw = prefs.get(key);
+      double? value;
+      if (raw is num) {
+        // 整数值的旧 double 可能以 int 进入缓存
+        value = raw.toDouble();
+      } else if (raw is String) {
+        // 旧插件 double 前缀：base64("This is the prefix for a double.")
+        const legacyDoublePrefix = 'VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIGRvdWJsZS4';
+        final text = raw.startsWith(legacyDoublePrefix)
+            ? raw.substring(legacyDoublePrefix.length)
+            : raw;
+        value = double.tryParse(text);
+      }
+      if (value != null) {
+        // 迁移为原生 double（缓存同步更新，后续 getDouble 不再抛错）
+        await prefs.setDouble(key, value);
+        return value;
+      }
+    } catch (_) {}
+    return fallback;
+  }
+
   Future<void> init() async {
     prefs = await Prefer.getInstance();
+    // 提前恢复保存格式：即使后续某个历史遗留偏好项读取失败，也不至于让
+    // 保存格式变空（0.9.115 曾因旧 double 遗留值中断 init() 导致 #32）。
+    try {
+      final savedFormat = prefs.getString(SAVE_FORMAT_KEY);
+      if (savedFormat != null && savedFormat.isNotEmpty) {
+        state = state.copyWith(format: savedFormat);
+      }
+    } catch (_) {}
+    final novelFontsize = await _restoreDouble(NOVEL_FONT_SIZE_KEY, 16.0);
+    final dragStartX = await _restoreDouble(DRAG_START_X_KEY, 0);
     final isHelplessWay = prefs.getBool(ISHELPLESSWAY_KEY);
     final saveMode =
         prefs.getInt(SAVE_MODE_KEY) ??
@@ -613,7 +663,7 @@ class UserSetting extends _$UserSetting {
       nsfwMask: prefs.getBool(NSFW_MASK_KEY) ?? false,
       saveAfterStar: prefs.getBool(SAVE_AFTER_STAR) ?? false,
       starAfterSave: prefs.getBool(STAR_AFTER_SAVE) ?? false,
-      novelFontsize: prefs.getDouble(NOVEL_FONT_SIZE_KEY) ?? 16.0,
+      novelFontsize: novelFontsize,
       saveMode: saveMode,
       saveEffect: prefs.getInt(SAVE_EFFECT_KEY) ?? 0,
       saveEffectEnable: prefs.getBool(SAVE_EFFECT_ENABLE_KEY) ?? false,
@@ -627,7 +677,7 @@ class UserSetting extends _$UserSetting {
       imagePickerType: prefs.getInt(IMAGE_PICKER_TYPE_KEY) ?? 0,
       swipeChangeArtwork: prefs.getBool(SWIPE_CHANGE_ARTWORK_KEY) ?? true,
       useSaunceNaoWebview: prefs.getBool(USE_SAUNCE_NAO_WEBVIEW) ?? false,
-      dragStartX: prefs.getDouble(DRAG_START_X_KEY) ?? 0,
+      dragStartX: dragStartX,
       autoTagWhenStar: prefs.getBool(AUTO_TAG_WHEN_STAR_KEY) ?? false,
       enableHdsBar: prefs.getBool(ENABLE_HDS_BAR_KEY) ?? true,
       useBundledFont: prefs.getBool(USE_BUNDLED_FONT_KEY) ?? true,

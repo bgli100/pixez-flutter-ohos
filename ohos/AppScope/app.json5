@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.example.pixez_flutter",
     "vendor": "example",
-    "versionCode": 518,
-    "versionName": "0.9.115.2",
+    "versionCode": 519,
+    "versionName": "0.9.115.3",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }
